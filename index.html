@@ -208,6 +208,7 @@ const LAYERS = [
   { id: 'terrain', name: '山体与跑道', on: true },
   { id: 'tunnels', name: '穿城隧道', on: false },
   { id: 'rings', name: '城市环线', on: false },
+  { id: 'hubs', name: '立交与过江通道', on: false },
   { id: 'metro', name: '地铁', on: true },
   { id: 'wall', name: '明城墙', on: true },
   { id: 'gates', name: '城门', on: true },
@@ -452,6 +453,7 @@ function draw() {
   }
   if (layerOn.gates && GATES) drawGates();
   if (layerOn.outer && OUTER_GATES) drawOuterGates();
+  if (layerOn.hubs && D.hubs) drawHubs();
   if (layerOn.terrain && D.terrain?.peaks && view.s > 0.03) {
     ctx.font = `600 11px ${FONT_BODY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const pk of D.terrain.peaks) {
@@ -486,7 +488,7 @@ function drawGrid() {
 }
 
 // bump when data/*.json changes, so browsers and GitHub Pages' 10-minute cache don't pair new code with old data
-const DATA_V = 12;
+const DATA_V = 13;
 let mouse = null;
 let FONT_BODY = '';  // resolved once; reading computed style every frame slowed zooming
 function hud() {
@@ -591,6 +593,31 @@ const GATE_STATUS = {
 };
 const GATE_ERA = { ming: '明初京城十三门', late: '清末民国增辟', prc: '1949 年后新辟' };
 let GATES = null, OUTER_GATES = null, hoverGate = null;
+function drawHubs() {
+  for (const h of D.hubs) {
+    const x = h.p[0] * view.s + view.x, y = h.p[1] * view.s + view.y;
+    if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+    const col = h.kind === 'hub' ? '#ff6b6b' : h.kind === 'bridge' ? '#ffd166' : '#38bdf8';
+    ctx.beginPath();
+    if (h.kind === 'hub') ctx.arc(x, y, 5, 0, 7);
+    else if (h.kind === 'bridge') ctx.rect(x - 4.5, y - 4.5, 9, 9);
+    else { ctx.moveTo(x, y - 5.5); ctx.lineTo(x + 5.5, y + 4.5); ctx.lineTo(x - 5.5, y + 4.5); ctx.closePath(); }
+    ctx.fillStyle = '#000'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.stroke();
+    if (layerOn.labels && view.s > 0.02) {
+      ctx.font = `600 11px ${FONT_BODY}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(h.n, x + 8, y);
+      ctx.fillStyle = col; ctx.fillText(h.n, x + 8, y);
+      ctx.textAlign = 'center';
+    }
+  }
+}
+function hitHub(sx, sy) {
+  if (!layerOn.hubs || !D?.hubs) return null;
+  let best = null, bd = 12;
+  for (const h of D.hubs) { const d = Math.hypot(h.p[0] * view.s + view.x - sx, h.p[1] * view.s + view.y - sy); if (d < bd) { bd = d; best = h; } }
+  return best;
+}
 function gateXY(g) { const [x, y] = ll2w(g.pos[1], g.pos[0]); return [x * view.s + view.x, y * view.s + view.y]; }
 function drawOuterGates() {
   const r = view.s > 0.05 ? 4.5 : 3;
@@ -673,6 +700,8 @@ function gateCard(g) {
 function pick(x, y) {
   const g = hitGate(x, y);
   if (g) { hoverRoad = null; hoverGate = g; const col = g.kind ? (g.kind === 'checkpoint' ? '#ffcf6b' : '#4dd0e1') : GATE_STATUS[g.status].stroke; tip.style.setProperty('--tc', col); tip.innerHTML = gateCard(g); placeTip(x, y); return; }
+  const hb = hitHub(x, y);
+  if (hb) { hoverRoad = null; hoverGate = null; const col = hb.kind === 'hub' ? '#ff6b6b' : hb.kind === 'bridge' ? '#ffd166' : '#38bdf8'; tip.style.setProperty('--tc', col); tip.innerHTML = `<div class="tc">${hb.kind === 'hub' ? '内环立交枢纽' : hb.kind === 'bridge' ? '跨江大桥' : '过江隧道'}</div><div class="tn">${hb.n}</div><div class="tr2">${hb.note}</div>`; placeTip(x, y); return; }
   hoverGate = null; setHover(hit(x, y), x, y);
 }
 function flyToGate(g) {
@@ -700,7 +729,7 @@ const TOURS = [
   { name: '河西 35° 旋转网格', cats: ['river', 'mtn', 'river2'], box: [118.67, 31.96, 118.76, 32.07], on: ['water'] },
   { name: '老城南与大校场', cats: ['anc', 'south', 'craft', 'office', 'camp'], box: [118.755, 31.985, 118.83, 32.042], on: ['water', 'terrain'] },
   { name: '城门 · 外郭 · 穿城隧道', cats: ['gate', 'ming', 'panju'], box: [118.70, 31.97, 118.92, 32.15], on: ['wall', 'gates', 'outer', 'tunnels'] },
-  { name: '三级城市环线', cats: ['panju'], box: [118.58, 31.83, 119.02, 32.25], on: ['rings', 'water', 'wall'] },
+  { name: '三级城市环线', cats: ['panju'], box: [118.58, 31.83, 119.02, 32.25], on: ['rings', 'water', 'wall', 'hubs'] },
   { name: '重置全图', cats: [] },
 ];
 function setLayer(id, val) {
@@ -733,6 +762,9 @@ function initSearch() {
     }
     if (OUTER_GATES) for (const g of OUTER_GATES) {
       if ((g.now + ' ' + g.note).toLowerCase().includes(q)) hits.push({ label: g.now, sub: g.kind === 'checkpoint' ? '清代税卡' : '明外郭门', fn: () => { setLayer('outer', true); flyToGate(g); } });
+    }
+    if (D?.hubs) for (const hb of D.hubs) {
+      if ((hb.n + ' ' + hb.note).toLowerCase().includes(q)) hits.push({ label: hb.n, sub: hb.kind === 'hub' ? '内环立交' : hb.kind === 'bridge' ? '跨江大桥' : '过江隧道', fn: () => { setLayer('hubs', true); const padL = W >= 1000 ? 380 : 20; view.s = 0.14; view.x = padL + (W - padL) / 2 - hb.p[0] * view.s; view.y = H / 2 - hb.p[1] * view.s; dirty(); } });
     }
     res.innerHTML = '';
     if (!hits.length) { res.innerHTML = '<div class="crule" style="padding:4px 2px">无匹配结果</div>'; res.hidden = false; return; }
