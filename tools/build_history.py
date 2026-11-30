@@ -14,6 +14,8 @@ J = lambda f: json.load(open(f'{RAW}/{f}'))['elements']
 
 def rdp(pts, eps):
     if len(pts) < 3: return pts
+    if pts[0] == pts[-1] and len(pts) > 4:
+        h = len(pts) // 2; return rdp(pts[:h+1], eps)[:-1] + rdp(pts[h:], eps)
     a, b = pts[0], pts[-1]; dx, dy = b[0]-a[0], b[1]-a[1]; n = math.hypot(dx, dy) or 1
     dm, i = 0, 0
     for k in range(1, len(pts)-1):
@@ -62,14 +64,16 @@ for r in J('sub.json'):
     w = ways_of(r); rg = rings(w.values())
     big = max((area_c(x) for x in rg), key=lambda t: abs(t[0]))
     owner = next((n for n, rs in dist_rings.items() if any(inside(big[1:], x) for x in rs)), None)
-    subs[r['tags']['name']] = {'ways': w, 'area': abs(big[0]), 'c': big[1:], 'district': owner}
+    subs[r['tags']['name']] = {'ways': w, 'rings': rg, 'area': abs(big[0]), 'c': big[1:], 'district': owner}
 ohm = {(r['tags']['name'], r['tags'].get('end_date')): ways_of(r) for r in J('ohm_geom.json')}
 
+flat = lambda rs: [[c for p in rdp(x, 20) for c in p] for x in rs if x[0] == x[-1]]
+
 def unit_from_ways(ways, eps=20):
-    """outer boundary = ways used once; label = largest-ring centroid"""
+    """closed rings serve as both outline and fill; label = largest-ring centroid"""
     rg = rings(ways.values())
     big = max((area_c(x) for x in rg), key=lambda t: abs(t[0]))
-    return [[c for p in rdp(x, eps) for c in p] for x in rg], [round(big[1]), round(big[2])]
+    return [[c for p in rdp(x, eps) for c in p] for x in rg], [round(big[1]), round(big[2])], flat(rg)
 
 def unit_from_subs(names):
     cnt = collections.Counter(); geo = {}
@@ -79,11 +83,11 @@ def unit_from_subs(names):
     paths = [[c for p in rdp(g, 20) for c in p] for g in outer.values()]
     A = sum(subs[n]['area'] for n in names)
     lab = [round(sum(subs[n]['c'][i]*subs[n]['area'] for n in names)/A) for i in (0, 1)]
-    return paths, lab
+    return paths, lab, flat([x for n in names for x in subs[n]['rings']])
 
 def unit_dist(name):
     paths = [[c for p in rdp(g, 20) for c in p] for g in dist[name].values()]
-    _, lab = unit_from_ways(dist[name]); return paths, lab
+    _, lab, fill = unit_from_ways(dist[name]); return paths, lab, fill
 
 XIAGUAN = ['建宁路街道', '宝塔桥街道', '小市街道', '热河南路街道', '幕府山街道', '下关街道']
 BAIXIA = ['五老村街道', '洪武路街道', '大光路街道', '瑞金路街道', '月牙湖街道', '光华路街道', '朝天宫街道']
@@ -92,8 +96,8 @@ in_d = lambda d: [n for n, s in subs.items() if s['district'] == d]
 for n in XIAGUAN + BAIXIA + DACHANG: assert n in subs, n
 
 def U(name, kind, geo, approx=False, changed=False):
-    paths, lab = geo
-    return {'n': name, 'kind': kind, 'paths': paths, 'label': lab, 'approx': approx, 'changed': changed}
+    paths, lab, fill = geo
+    return {'n': name, 'kind': kind, 'paths': paths, 'fill': fill, 'label': lab, 'approx': approx, 'changed': changed}
 
 STABLE = ['玄武区', '建邺区', '栖霞区', '雨花台区']
 def base(era):

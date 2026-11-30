@@ -134,7 +134,7 @@ h1 { margin: 0; font: 700 22px/1.2 var(--f-display); letter-spacing: .04em; text
   <div class="scroll">
     <div class="layers" id="layers"></div>
     <div id="legend"></div>
-    <div class="group"><button class="btn" id="reset">显示全部分类</button></div>
+    <div class="group" id="resetWrap" hidden><button class="btn" id="reset">取消筛选，显示全部分类</button></div>
   </div>
   <div class="foot">
     底图数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 贡献者（ODbL），取于 2026-11-30。分类依据：<a href="https://zh.wikipedia.org/zh-cn/%E9%A6%96%E9%83%BD%E8%A8%88%E7%95%AB" target="_blank" rel="noopener">首都计划</a>、<a href="http://www.ourjiangsu.com/a/20190717/1563452183600.shtml" target="_blank" rel="noopener">我苏网</a>、<a href="https://www.njcitywall.com/Article/xinxizhongxin/meitiguanzhu/2021/0430/1196.html" target="_blank" rel="noopener">南京城墙网</a>、<a href="https://www.nanjing.gov.cn/xxgkn/szgfxwj/202311/t20231115_4098482.html" target="_blank" rel="noopener">南京市命名管理办法</a>。
@@ -177,6 +177,7 @@ const LAYERS = [
   { id: 'metro', name: '地铁', on: true },
   { id: 'wall', name: '明城墙', on: true },
   { id: 'dist', name: '区划', on: true },
+  { id: 'fill', name: '区划填色', on: true },
   { id: 'hist', name: '区划沿革', on: false },
   { id: 'labels', name: '路名标注', on: true },
   { id: 'stations', name: '站名', on: false },
@@ -260,7 +261,8 @@ function draw() {
     T();
     ctx.setLineDash([px(6), px(5)]);
     ctx.strokeStyle = 'rgba(64, 150, 170, 0.55)'; ctx.lineWidth = px(1);
-    for (const d of PATHS.dist) { ctx.fillStyle = 'rgba(40, 110, 130, 0.035)'; ctx.fill(d.path, 'evenodd'); ctx.stroke(d.path); }
+    if (layerOn.fill) for (const d of PATHS.dist) { ctx.fillStyle = distColor(d.name, 0.16); ctx.fill(d.path); }
+    for (const d of PATHS.dist) ctx.stroke(d.path);
     ctx.setLineDash([]);
   }
   // base roads
@@ -277,7 +279,6 @@ function draw() {
   // wall
   if (layerOn.wall) {
     T();
-    ctx.strokeStyle = 'rgba(255, 214, 150, 0.22)'; ctx.lineWidth = px(14); ctx.stroke(PATHS.wall);
     ctx.strokeStyle = 'rgba(255, 228, 185, 0.95)'; ctx.lineWidth = px(3.2); ctx.stroke(PATHS.wall);
     ctx.strokeStyle = '#000'; ctx.lineWidth = px(1); ctx.stroke(PATHS.wall);
   }
@@ -486,7 +487,16 @@ function buildUI() {
   document.getElementById('zhome').onclick = fitHome;
 }
 function syncCats() {
+  document.getElementById('resetWrap').hidden = selected.size === 0;
   for (const id in CAT) { const b = document.getElementById('cat-' + id); b.classList.toggle('on', selected.has(id)); b.classList.toggle('off', selected.size > 0 && !selected.has(id)); }
+}
+
+// ---- district fill colours: one muted hue per district, stable across eras (江宁县→江宁区 share a hue)
+const DIST_HUE = { 玄武: 200, 秦淮: 15, 白下: 330, 建邺: 165, 鼓楼: 265, 下关: 45, 浦口: 120, 江浦: 75,
+  栖霞: 290, 雨花台: 95, 江宁: 230, 六合: 180, 大厂: 350, 溧水: 30, 高淳: 145 };
+function distColor(name, a) {
+  const h = DIST_HUE[name.replace(/[区县]$/, '')] ?? 210;
+  return `hsla(${h}, 70%, 55%, ${a})`;
 }
 
 // ---- 区划沿革
@@ -505,7 +515,10 @@ function setHist(on, eraId) {
   if (HIST) return go();
   fetch('data/history.json').then(r => r.json()).then(h => {
     HIST = h;
-    for (const e of h.eras) for (const u of e.units) { const p = new Path2D(); u.paths.forEach(f => p.addPath(toPath(f))); u.path = p; }
+    for (const e of h.eras) for (const u of e.units) {
+      const p = new Path2D(); u.paths.forEach(f => p.addPath(toPath(f))); u.path = p;
+      const q = new Path2D(); u.fill.forEach(f => q.addPath(toPath(f, true))); u.fillPath = q;
+    }
     eraIdx = h.eras.length - 1;
     const box = document.getElementById('eraSteps');
     h.eras.forEach((e, i) => {
@@ -531,6 +544,7 @@ function fitAll() {
 }
 function drawHist(T, px) {
   T();
+  if (layerOn.fill) for (const u of HIST.eras[eraIdx].units) { ctx.fillStyle = distColor(u.n, u.changed ? 0.26 : 0.13); ctx.fill(u.fillPath); }
   for (const u of HIST.eras[eraIdx].units) {
     ctx.setLineDash(u.kind === '县' ? [px(7), px(5)] : []);
     ctx.strokeStyle = u.changed ? '#ffcf4d' : 'rgba(110, 190, 205, 0.75)';
