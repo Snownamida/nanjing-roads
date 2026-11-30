@@ -154,6 +154,11 @@ for e in roads:
   base['major' if hw in MAJOR else 'mid' if hw in MID else 'minor'].append(pts)
 out={'origin':[L0,B0],'k':[KX,KY],'districts':dist,'wall':wall,'metro':list(lines.values()),'stations':stations,'base':base,
  'cats':{c:[dict({'n':n,'paths':v},**({'note':NOTES[n]} if n in NOTES else {})) for n,v in sorted(d.items())] for c,d in cats.items()}}
+# keep layers this script does not generate (water, terrain, tunnels, rings, hubs … added by hand or other tools)
+import os
+if os.path.exists(OUT):
+  for k,v in json.load(open(OUT)).items():
+    if k not in out: out[k]=v
 json.dump(out,open(OUT,'w'),ensure_ascii=False,separators=(',',':'))
 for c,d in cats.items(): print(c,len(d),' '.join(sorted(d)))
 print({k:len(v) for k,v in base.items()}, len(wall), len(lines), len(stations))
