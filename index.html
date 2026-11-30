@@ -44,7 +44,10 @@ body { background: var(--bg); color: var(--fg); font-family: var(--f-body); over
 .eyebrow { font: 600 10px/1 var(--f-mono); letter-spacing: .18em; color: var(--accent); text-transform: uppercase; }
 h1 { margin: 0; font: 700 22px/1.2 var(--f-display); letter-spacing: .04em; text-wrap: balance; }
 .sub { margin: 0; font-size: 12px; line-height: 1.6; color: var(--dim); }
-.toggle-panel { display: none; }
+.head { grid-template-columns: 1fr auto; align-items: center; }
+.head > * { grid-column: 1; }
+.toggle-panel { grid-column: 2; grid-row: 1 / 3; align-self: start; }
+.panel.collapsed .scroll, .panel.collapsed .foot, .panel.collapsed .sub { display: none; }
 
 .scroll { overflow-y: auto; padding: 4px 0 8px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .layers { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
@@ -88,7 +91,20 @@ h1 { margin: 0; font: 700 22px/1.2 var(--f-display); letter-spacing: .04em; text
 #tip .tc { font: 600 10px/1.6 var(--f-mono); letter-spacing: .1em; color: var(--tc); }
 #tip .tr2 { color: var(--dim); margin-top: 4px; }
 
+.era { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); width: min(640px, calc(100% - 420px)); background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); padding: 12px 14px; display: grid; gap: 8px; }
+.era-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.era-step { background: transparent; border: 1px solid var(--line); color: var(--dim); padding: 7px 6px; cursor: pointer; text-align: left; display: grid; gap: 2px; font: inherit; }
+.era-step b { font: 600 12px/1.2 var(--f-mono); color: var(--fg); }
+.era-step span { font-size: 11px; }
+.era-step[aria-pressed="true"] { border-color: #ffcf4d; background: rgba(255, 207, 77, .08); }
+.era-step[aria-pressed="true"] b { color: #ffcf4d; }
+.era-note { font-size: 12px; line-height: 1.6; color: var(--fg); margin: 0; }
+.era-src { font-size: 10.5px; line-height: 1.5; color: var(--dim); margin: 0; }
+.era-close { position: absolute; right: 8px; top: 6px; }
+@media (max-width: 1100px) { .era { width: calc(100% - 32px); } }
 @media (max-width: 720px) {
+  .era { top: calc(env(safe-area-inset-top, 0px) + 56px); bottom: auto; padding: 10px; }
+  .era-steps { grid-template-columns: repeat(2, 1fr); }
   .panel { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); left: max(10px, env(safe-area-inset-left, 0px)); right: max(10px, env(safe-area-inset-right, 0px)); width: auto; max-height: 56%; }
   .panel.collapsed .scroll, .panel.collapsed .foot, .panel.collapsed .sub { display: none; }
   .head { grid-template-columns: 1fr auto; align-items: center; }
@@ -126,6 +142,11 @@ h1 { margin: 0; font: 700 22px/1.2 var(--f-display); letter-spacing: .04em; text
 <div class="hud tr" id="hudTr"></div>
 <div class="zoombtns"><button class="btn" id="zin" aria-label="放大">+</button><button class="btn" id="zout" aria-label="缩小">−</button><button class="btn" id="zhome" aria-label="回到全城" style="font-size:11px">⌂</button></div>
 <div class="hud br" id="hudBr"></div>
+<section class="era" id="era" hidden aria-label="区划沿革">
+  <div class="era-steps" id="eraSteps"></div>
+  <p class="era-note" id="eraNote"></p>
+  <p class="era-src">黄色为该阶段发生调整的区县，虚线为县。下关、白下、大厂及其相邻区按史料所辖街道用今日街道边界拼合（近似）；2002 年前浦口区、江浦县边界取自 OpenHistoricalMap；其余按今日边界绘制，期间的小幅边界调整未体现。</p>
+</section>
 <div id="tip" hidden></div>
 
 <script>
@@ -154,6 +175,7 @@ const LAYERS = [
   { id: 'metro', name: '地铁', on: true },
   { id: 'wall', name: '明城墙', on: true },
   { id: 'dist', name: '区划', on: true },
+  { id: 'hist', name: '区划沿革', on: false },
   { id: 'labels', name: '路名标注', on: true },
   { id: 'stations', name: '站名', on: false },
 ];
@@ -230,8 +252,9 @@ function draw() {
   const px = v => v / s;
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
 
-  // districts
-  if (layerOn.dist) {
+  // districts (current) — replaced by the era layer when 沿革 is on
+  if (layerOn.hist && HIST) drawHist(T, px);
+  else if (layerOn.dist) {
     T();
     ctx.setLineDash([px(6), px(5)]);
     ctx.strokeStyle = 'rgba(64, 150, 170, 0.55)'; ctx.lineWidth = px(1);
@@ -280,24 +303,28 @@ function draw() {
   }
   // categorized roads
   if (layerOn.roads) {
-    ctx.globalCompositeOperation = 'lighter';
-    for (const pass of [0, 1]) for (const r of PATHS.roads) {
-      const c = CAT[r.cat], lit = catLit(r.cat), hot = r === hoverRoad || r === flashRoad;
-      if (!lit && !hot) continue;
+    // plain strokes, no outer glow; hovered/located road drawn last and thicker
+    const hotList = [];
+    for (const r of PATHS.roads) {
+      const c = CAT[r.cat], hot = r === hoverRoad || r === flashRoad;
+      if (hot) { hotList.push(r); continue; }
+      if (!catLit(r.cat)) continue;
       T();
       if (c.dash) ctx.setLineDash([px(4), px(3)]);
-      ctx.strokeStyle = c.c;
-      if (pass === 0) { ctx.globalAlpha = hot ? 0.55 : 0.28; ctx.lineWidth = px(hot ? 14 : 8); ctx.setLineDash([]); ctx.stroke(r.path); }
-      else { ctx.globalAlpha = 1; ctx.lineWidth = px(hot ? 3.6 : 2.4); ctx.stroke(r.path); }
+      ctx.strokeStyle = c.c; ctx.lineWidth = px(2.4); ctx.stroke(r.path);
       ctx.setLineDash([]);
     }
-    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    for (const r of hotList) {
+      T(); ctx.strokeStyle = '#000'; ctx.lineWidth = px(7); ctx.stroke(r.path);
+      ctx.strokeStyle = CAT[r.cat].c; ctx.lineWidth = px(4.2); ctx.stroke(r.path);
+    }
   }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   // labels with simple collision boxes
   const boxes = [];
   const place = (x, y, w, h) => { const b = [x - w / 2 - 3, y - h / 2 - 2, x + w / 2 + 3, y + h / 2 + 2]; if (b[0] < 0 || b[1] < 0 || b[2] > W || b[3] > H) return false; for (const o of boxes) if (b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) return false; boxes.push(b); return true; };
-  if (layerOn.dist) {
+  if (layerOn.hist && HIST) histLabels(place);
+  else if (layerOn.dist) {
     ctx.font = '600 13px ' + getComputedStyle(document.body).getPropertyValue('--f-body');
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const d of PATHS.dist) {
@@ -423,7 +450,7 @@ function buildUI() {
   for (const l of LAYERS) {
     const b = document.createElement('button'); b.className = 'chip'; b.id = 'layer-' + l.id;
     b.setAttribute('aria-pressed', l.on); b.innerHTML = `<i></i>${l.name}`;
-    b.onclick = () => { layerOn[l.id] = !layerOn[l.id]; b.setAttribute('aria-pressed', layerOn[l.id]); dirty(); };
+    b.onclick = () => { layerOn[l.id] = !layerOn[l.id]; b.setAttribute('aria-pressed', layerOn[l.id]); if (l.id === 'hist') setHist(layerOn.hist); dirty(); };
     layers.appendChild(b);
   }
   const leg = document.getElementById('legend');
@@ -460,9 +487,74 @@ function syncCats() {
   for (const id in CAT) { const b = document.getElementById('cat-' + id); b.classList.toggle('on', selected.has(id)); b.classList.toggle('off', selected.size > 0 && !selected.has(id)); }
 }
 
+// ---- 区划沿革
+// #history or #e1995/#e2000/#e2002/#e2013 opens the era layer directly
+function openFromHash() {
+  const h = location.hash.slice(1), m = h.match(/^e(\d{4})$/);
+  if (h !== 'history' && !m) return;
+  layerOn.hist = true; document.getElementById('layer-hist').setAttribute('aria-pressed', true);
+  setHist(true, m ? 'e' + m[1] : null);
+}
+let HIST = null, eraIdx = 3;
+function setHist(on, eraId) {
+  document.getElementById('era').hidden = !on;
+  if (!on) return;
+  const go = () => { if (eraId) { const i = HIST.eras.findIndex(e => e.id === eraId); if (i >= 0) eraIdx = i; } renderEra(); fitAll(); };
+  if (HIST) return go();
+  fetch('data/history.json').then(r => r.json()).then(h => {
+    HIST = h;
+    for (const e of h.eras) for (const u of e.units) { const p = new Path2D(); u.paths.forEach(f => p.addPath(toPath(f))); u.path = p; }
+    eraIdx = h.eras.length - 1;
+    const box = document.getElementById('eraSteps');
+    h.eras.forEach((e, i) => {
+      const b = document.createElement('button'); b.className = 'era-step'; b.id = 'era-' + e.id;
+      b.innerHTML = `<b>${e.span}</b><span>${e.title}</span>`;
+      b.onclick = () => { eraIdx = i; renderEra(); };
+      box.appendChild(b);
+    });
+    go();
+  }).catch(err => { document.getElementById('eraNote').textContent = '沿革数据加载失败：' + err.message; });
+}
+function renderEra() {
+  HIST.eras.forEach((e, i) => document.getElementById('era-' + e.id).setAttribute('aria-pressed', i === eraIdx));
+  document.getElementById('eraNote').textContent = HIST.eras[eraIdx].note;
+  dirty();
+}
+function fitAll() {
+  const [x0, y0] = ll2w(118.35, 32.62), [x1, y1] = ll2w(119.25, 31.22);
+  const padL = W >= 1000 ? 380 : 16, padB = W <= 720 ? 80 : 190, padT = W <= 720 ? 200 : 24;
+  const s = Math.max(0.004, Math.min((W - padL - 24) / (x1 - x0), (H - padB - padT) / (y1 - y0)));
+  view.s = s; view.x = padL + ((W - padL - 24) - (x1 - x0) * s) / 2 - x0 * s; view.y = padT + ((H - padB - padT) - (y1 - y0) * s) / 2 - y0 * s;
+  dirty();
+}
+function drawHist(T, px) {
+  T();
+  for (const u of HIST.eras[eraIdx].units) {
+    ctx.setLineDash(u.kind === '县' ? [px(7), px(5)] : []);
+    ctx.strokeStyle = u.changed ? '#ffcf4d' : 'rgba(110, 190, 205, 0.75)';
+    ctx.lineWidth = px(u.changed ? 2.4 : 1.2);
+    ctx.stroke(u.path);
+  }
+  ctx.setLineDash([]);
+}
+function histLabels(place) {
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const f = getComputedStyle(document.body).getPropertyValue('--f-body');
+  const units = [...HIST.eras[eraIdx].units].sort((a, b) => b.changed - a.changed);
+  for (const u of units) {
+    const x = u.label[0] * view.s + view.x, y = u.label[1] * view.s + view.y;
+    ctx.font = `${u.changed ? 700 : 600} ${u.changed ? 14 : 12}px ${f}`;
+    const t = u.n + (u.approx ? '≈' : '');
+    const w = ctx.measureText(t).width;
+    if (!place(x, y, w, 16)) continue;
+    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(t, x, y);
+    ctx.fillStyle = u.changed ? '#ffcf4d' : 'rgba(150, 215, 228, 0.85)'; ctx.fillText(t, x, y);
+  }
+}
+
 addEventListener('resize', resize);
 resize();
-fetch('data/nanjing.json').then(r => r.json()).then(d => { D = d; build(); buildUI(); fitHome(); }).catch(err => {
+fetch('data/nanjing.json').then(r => r.json()).then(d => { D = d; build(); buildUI(); fitHome(); openFromHash(); }).catch(err => {
   document.getElementById('hudTr').textContent = '地图数据加载失败：' + err.message;
 });
 </script>

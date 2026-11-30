@@ -24,4 +24,7 @@ python3 -m http.server 8000
 python3 tools/build.py <原始数据目录> data/nanjing.json
 ```
 
+- 「区划沿革」图层（`data/history.json`，由 `tools/build_history.py` 生成）展示 2000 年以来四个阶段的区县划分。2002 年前的浦口区、江浦县边界取自 OpenHistoricalMap（CC0）；下关区、白下区、大厂区没有历史边界数据，按史料所辖街道用今日街道边界拼合，属近似。
+- 页面地址加 `#history` 或 `#e2000`、`#e2002` 等可直接打开沿革图层的对应阶段。
+
 分类依据见页面底部的来源链接。
