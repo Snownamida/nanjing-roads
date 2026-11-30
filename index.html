@@ -170,6 +170,14 @@ const CATS = [
     { id: 'gate', name: '以城门命名的道路', c: '#00e5ff', rule: '以明代京城门、外郭门及民国以后新辟城门命名。卡子门是清代关卡、不是城门，不计入。' },
     { id: 'ming', name: '明故宫 · 孝陵', c: '#ffe14d', rule: '明故宫与明孝陵相关地名：御道街、北安门街、后宰门街（“厚载门”讹变）、孝陵卫（守陵卫所）。' },
   ]},
+  { group: '城中偏东 · 国子监到总统府', items: [
+    { id: 'gzj', name: '明国子监', c: '#6ee7c8', rule: '明洪武十五年（1382 年）国子学改为国子监，监前大街取监生“成贤”之意为成贤街，周围立有牌坊，俗称四牌楼。' },
+    { id: 'fu', name: '王府 · 督署 · 总统府', c: '#d58cff', rule: '从明初汉王府、清两江总督署（箭道、照壁），到太平天国天王府和民国国民政府，这一片一直是城中的政治中心，路名取自府署附属设施或府前旧街名。梅园新村是 1930 年代的民国新村。' },
+    { id: 'bridge', name: '桥名', c: '#c6f36b', rule: '杨吴城濠（明代作皇城西侧护城河）和珍珠河上的桥，桥名后来成了街名：珍珠桥取河名，文昌桥、佛心桥取自信仰，玄津桥正对西安门，逸仙桥是 1929 年纪念孙中山所建。' },
+    { id: 'drill', name: '小营 · 演武', c: '#c8a27a', dash: true, rule: '明代在宫城西北、太平门内设小教场，俗呼“小营”，原是六朝乐游苑故地；清代这里有演武厅，也是武举考场。' },
+    { id: 'scenic', name: '山水古迹', c: '#7fb6a5', rule: '明故宫东北一带取自更古老的山水与古迹：东吴青溪、王安石的半山园、钟山西延的九华山和富贵山，以及香林寺。' },
+    { id: 'lane', name: '城中老街巷', c: '#f2a7c3', dash: true, rule: '天王府、两江督署周边的明清街巷，名字记录了碑亭、作坊、菜园、孝行和科举考生寓所。' },
+  ]},
   { group: '老城南', items: [
     { id: 'craft', name: '作坊与市集', c: '#ff8a5c', dash: true, rule: '明清手工业作坊和行市留下的街巷名，有的是讹变：评事街原是皮市街，棉鞋营原是棉甲营，糖坊廊旧名篾街。' },
     { id: 'office', name: '官署与府第', c: '#ff6f91', dash: true, rule: '官署、官库和名人府第：贡院街、钞库街、府西街、南捕厅；常府街（常遇春）、马府街（郑和）、尚书巷、程阁老巷。' },
@@ -383,7 +391,7 @@ function drawGrid() {
 }
 
 // bump when data/*.json changes, so browsers and GitHub Pages' 10-minute cache don't pair new code with old data
-const DATA_V = 7;
+const DATA_V = 8;
 let mouse = null;
 let FONT_BODY = '';  // resolved once; reading computed style every frame slowed zooming
 function hud() {

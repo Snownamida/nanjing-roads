@@ -37,5 +37,6 @@ python3 tools/build.py <原始数据目录> data/nanjing.json
 - `research/B_hexi.md`：河西江河与名山道路（含实测走向）
 - `research/C_gates.md`：以城门命名的道路、明故宫与孝陵地名、城门图层
 - `research/D_oldsouth.md`：老城南作坊、市集、官署、府第、营房地名
+- `research/E_east_central.md`：北京东路—中山东路一片（国子监、王府督署总统府、桥名、小营演武、山水古迹、城中老街巷）
 
 分类规则写在 `tools/build.py` 的 `CATS` 和 `NOTES` 里，页面悬停显示每条路的考证注记。
