@@ -453,7 +453,7 @@ function draw() {
   }
   if (layerOn.gates && GATES) drawGates();
   if (layerOn.outer && OUTER_GATES) drawOuterGates();
-  if (layerOn.hubs && D.hubs) drawHubs();
+  if (layerOn.hubs && D.hubs) drawHubs(place);
   if (layerOn.terrain && D.terrain?.peaks && view.s > 0.03) {
     ctx.font = `600 11px ${FONT_BODY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const pk of D.terrain.peaks) {
@@ -488,7 +488,7 @@ function drawGrid() {
 }
 
 // bump when data/*.json changes, so browsers and GitHub Pages' 10-minute cache don't pair new code with old data
-const DATA_V = 14;
+const DATA_V = 15;
 let mouse = null;
 let FONT_BODY = '';  // resolved once; reading computed style every frame slowed zooming
 function hud() {
@@ -593,7 +593,7 @@ const GATE_STATUS = {
 };
 const GATE_ERA = { ming: '明初京城十三门', late: '清末民国增辟', prc: '1949 年后新辟' };
 let GATES = null, OUTER_GATES = null, hoverGate = null;
-function drawHubs() {
+function drawHubs(place) {
   for (const h of D.hubs) {
     const x = h.p[0] * view.s + view.x, y = h.p[1] * view.s + view.y;
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
@@ -606,6 +606,8 @@ function drawHubs() {
     ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.stroke();
     if (layerOn.labels && view.s > 0.02) {
       ctx.font = `600 11px ${FONT_BODY}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      const w = ctx.measureText(h.n).width;
+      if (!place(x + 8 + w / 2, y, w, 14)) { ctx.textAlign = 'center'; continue; }
       ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(h.n, x + 8, y);
       ctx.fillStyle = col; ctx.fillText(h.n, x + 8, y);
       ctx.textAlign = 'center';
@@ -697,12 +699,55 @@ function gateCard(g) {
     `<div class="tr2">名称：${g.names.join('；')}</div><div class="tr2">开辟：${g.opened}</div><div class="tr2">现状：${g.statusNote}</div>` +
     (g.approx ? '<div class="tr2">位置：城门已拆，按同名地物大致标出</div>' : '') + (g.pos ? '' : '<div class="tr2">位置：未核实，暂不在图上标出</div>');
 }
+// ---- ring roads & metro stations: hover cards
+function hitRing(sx, sy) {
+  if (!layerOn.rings || !D?.rings) return null;
+  const wx = (sx - view.x) / view.s, wy = (sy - view.y) / view.s, tol = 7 / view.s;
+  let best = null, bd = tol;
+  for (const rg of D.rings) for (const f of rg.paths) for (let i = 2; i < f.length; i += 2) {
+    const ax = f[i - 2], ay = f[i - 1], dx = f[i] - ax, dy = f[i + 1] - ay;
+    const t = Math.max(0, Math.min(1, ((wx - ax) * dx + (wy - ay) * dy) / (dx * dx + dy * dy || 1)));
+    const dd = Math.hypot(wx - ax - t * dx, wy - ay - t * dy);
+    if (dd < bd) { bd = dd; best = rg; }
+  }
+  return best;
+}
+let STATION_LINES = null;   // station name -> metro lines whose track passes within 250 m
+function stationLines() {
+  if (STATION_LINES) return STATION_LINES;
+  STATION_LINES = new Map();
+  for (const st of D.stations) {
+    const ls = [];
+    for (const m of D.metro) {
+      let hit = false;
+      for (const f of m.paths) { for (let i = 0; i < f.length; i += 2) if (Math.abs(f[i] - st.p[0]) < 250 && Math.abs(f[i + 1] - st.p[1]) < 250 && Math.hypot(f[i] - st.p[0], f[i + 1] - st.p[1]) < 250) { hit = true; break; } if (hit) break; }
+      if (hit) ls.push(m);
+    }
+    STATION_LINES.set(st.n, ls);
+  }
+  return STATION_LINES;
+}
+function hitStation(sx, sy) {
+  if (!layerOn.metro || view.s <= 0.09) return null;   // station dots are drawn from this zoom on
+  let best = null, bd = 9;
+  for (const st of D.stations) { const dd = Math.hypot(st.p[0] * view.s + view.x - sx, st.p[1] * view.s + view.y - sy); if (dd < bd) { bd = dd; best = st; } }
+  return best;
+}
+function lineBadge(m) {
+  const label = /^[0-9]+$/.test(m.ref) ? m.ref + ' 号线' : m.kind === 'light_rail' ? m.name : m.ref + ' 号线';
+  return `<span style="display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:2px;background:${m.colour};color:#000;font-weight:700;font-size:11px">${label}</span>`;
+}
+
 function pick(x, y) {
   const g = hitGate(x, y);
   if (g) { hoverRoad = null; hoverGate = g; const col = g.kind ? (g.kind === 'checkpoint' ? '#ffcf6b' : '#4dd0e1') : GATE_STATUS[g.status].stroke; tip.style.setProperty('--tc', col); tip.innerHTML = gateCard(g); placeTip(x, y); return; }
   const hb = hitHub(x, y);
   if (hb) { hoverRoad = null; hoverGate = null; const col = hb.kind === 'hub' ? '#ff6b6b' : hb.kind === 'bridge' ? '#ffd166' : '#38bdf8'; tip.style.setProperty('--tc', col); tip.innerHTML = `<div class="tc">${hb.kind === 'hub' ? '内环立交枢纽' : hb.kind === 'bridge' ? '跨江大桥' : '过江隧道'}</div><div class="tn">${hb.n}</div><div class="tr2">${hb.note}</div>`; placeTip(x, y); return; }
-  hoverGate = null; setHover(hit(x, y), x, y);
+  const st = hitStation(x, y);
+  if (st) { hoverRoad = null; hoverGate = null; const ls = stationLines().get(st.n) || []; tip.style.setProperty('--tc', ls[0]?.colour || '#dfe9ec'); tip.innerHTML = `<div class="tc">地铁站${ls.length > 1 ? ' · 换乘' : ''}</div><div class="tn">${st.n}</div><div>${ls.map(lineBadge).join('')}</div>`; placeTip(x, y); return; }
+  const road = hit(x, y);
+  if (!road) { const rg = hitRing(x, y); if (rg) { hoverRoad = null; hoverGate = null; tip.style.setProperty('--tc', rg.c); tip.innerHTML = `<div class="tc">城市环线</div><div class="tn">${rg.name}</div><div class="tr2">${rg.note}</div>`; placeTip(x, y); return; } }
+  hoverGate = null; setHover(road, x, y);
 }
 function flyToGate(g) {
   if (!g.pos) return;
