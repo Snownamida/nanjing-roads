@@ -155,9 +155,10 @@ const CATS = [
     { id: 'anc',  name: '城南 · 南京古称', c: '#b388ff', rule: '城南道路以南京古称命名：白下、建康、建邺、秣陵、集庆。' },
     { id: 'memo', name: '纪念与机关', c: '#ff3b3b', rule: '中山路原为 1929 年迎接孙中山灵榇修的迎榇大道；中山南路原为中正路；长江路原为国府路；黄埔路以机关命名。' },
   ]},
-  { group: '河西新城 · 横水纵山', items: [
-    { id: 'river', name: '东西向 · 江河', c: '#2f7bff', rule: '东西向道路以国内江河命名，多用“街”。北部江东一带的汉江路、湘江路、漓江路等同样取江河名。' },
-    { id: 'mtn',   name: '南北向 · 名山', c: '#39e58c', rule: '南北向道路以国内名山命名：庐山、黄山、嵩山、恒山、泰山、燕山等。' },
+  { group: '河西 · 江河与名山', items: [
+    { id: 'river', name: '横向 · 江河', c: '#2f7bff', rule: '河西新城路网整体偏转约 35°。横向道路以国内江河命名，通名用“街”，实际呈西北—东南走向：富春江、新安江、嘉陵江、金沙江等。' },
+    { id: 'mtn',   name: '纵向 · 名山', c: '#39e58c', rule: '纵向道路以国内名山命名，通名用“路”，实际呈西南—东北走向：庐山、黄山、嵩山、恒山、泰山、燕山等。' },
+    { id: 'river2', name: '江东片 · 江河', c: '#9ec5ff', rule: '河西北部江东一带也以江河命名，但走向不一：汉江路、湘江路、闽江路、丽江路东西向，漓江路、锦江路、清江路、浦江路南北向。' },
   ]},
   { group: '城门与明代遗存', items: [
     { id: 'gate', name: '城门', c: '#00e5ff', rule: '以明代京城、外郭城门及民国新辟城门命名。汉中门是例外：先有 1932 年的汉中路，后开城门借了路名。' },
@@ -370,7 +371,7 @@ function drawGrid() {
 }
 
 // bump when data/*.json changes, so browsers and GitHub Pages' 10-minute cache don't pair new code with old data
-const DATA_V = 3;
+const DATA_V = 4;
 let mouse = null;
 let FONT_BODY = '';  // resolved once; reading computed style every frame slowed zooming
 function hud() {

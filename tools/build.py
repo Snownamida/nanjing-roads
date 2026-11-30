@@ -82,7 +82,8 @@ def classify(n,lon,lat):
   if n in('长江路','黄埔路') and inb((lon,lat),118.77,32.035,118.82,32.06): return 'memo'
   if re.match(r'^(御道街|明故宫路|北安门街|后宰门街|孝陵卫.*|卫岗.*|午朝门.*)$',n) and not n.endswith('隧道'): return 'ming'
   if re.match(r'^.+门(东|西|南|北)?(大街|街|路|大道)$',n) and n not in('东门街','西门街') and inb((lon,lat),118.66,31.96,118.96,32.16): return 'gate'
-  if re.match(rf'^({RIV})(东|西)?(街|路|大街)$',n) and inb((lon,lat),118.68,31.97,118.75,32.07): return 'river'
+  if re.match(rf'^({RIV})(东|西)?(街|路|大街)$',n) and inb((lon,lat),118.68,31.97,118.75,32.07):
+    return 'river' if lat < 32.035 else 'river2'   # 河西新城 grid vs. 江东片 (mixed directions)
   if re.match(rf'^({MTN})(东|西|南|北)?路$',n) and inb((lon,lat),118.68,31.955,118.75,32.04): return 'mtn'
   if re.search(rf'({OLD})',n) and inb((lon,lat),118.76,32.005,118.81,32.045): return 'old'
   return None
