@@ -67,26 +67,53 @@ stations=[{'n':k,'p':v} for k,v in stations.items()]
 
 # roads
 roads=J('roads.json')+[e for e in J('old.json') if e['tags'].get('highway')]
-PROV='江苏|浙江|安徽|福建|江西|山东|河南|河北|湖北|湖南|广东|广西|云南|贵州|四川|西康|山西|陕西|甘肃|宁夏|青海|新疆|西藏|察哈尔|热河|绥远|辽宁|吉林|黑龙江'
-CITY='上海|广州|汉口|北京|天津|青岛|汉中|南昌|扬州|苏州|镇江'
-ANC='白下|建康|建邺|秣陵|昇州|集庆|江宁'
-RIV='嘉陵江|富春江|新安江|松花江|楠溪江|牡丹江|白龙江|金沙江|丽江|汉江|湘江|漓江|闽江|锦江|清江|浦江|川江'
-MTN='乐山|云龙山|华山|嵩山|巴山|庐山|恒山|泰山|燕山|苍山|黄山'
-OLD='弓箭坊|颜料坊|绫庄巷|箍桶巷|剪子巷|评事街|糖坊廊|大油坊巷|木匠营|打钉巷|船板巷|抄纸巷|棉鞋营|明瓦廊|火瓦巷|羊皮巷|绣花巷|锦绣坊|木屐巷|钞库街|户部街|贡院街|尚书巷|军师巷'
+# Road categories, from the 2026-11-30 audit (see README "分类依据"). Names are today's OSM names.
+CITY_BOX=(118.70,31.97,118.86,32.12)            # main city: keeps homonyms elsewhere (e.g. 江北的长江路) out
+HEXI_BOX=(118.68,31.955,118.76,32.08)
+OLD_BOX=(118.76,32.005,118.81,32.045)
+CATS={
+ 'prov':  (CITY_BOX,'云南路 宁夏路 察哈尔路 山西路 广东路 江苏路 湖北路 湖南路 热河路 福建路 西康路 黑龙江路 江西路 建宁路'),
+ 'city':  (CITY_BOX,'上海路 天津路 广州路 汉口路 青岛路 北京西路 汉中路'),
+ 'anc':   (CITY_BOX,'建康路 建邺路 白下路 秣陵路 集庆路 升州路'),
+ 'south': (CITY_BOX,'中华路 洪武路 太平南路 莫愁路 丰富路 石鼓路 淮海路 长乐路'),
+ 'memo':  (CITY_BOX,'中山北路 中山路 中山东路 中山南路 长江路 中央路 黄埔路'),
+ 'city2': (CITY_BOX,'南昌路 扬州路 苏州路 镇江路 南通路'),
+ 'river': (HEXI_BOX,'嘉陵江东街 富春江东街 富春江西街 新安江街 松花江东街 松花江西街 楠溪江东街 楠溪江西街 牡丹江街 白龙江东街 白龙江西街 金沙江东街 金沙江西街'),
+ 'mtn':   (HEXI_BOX,'乐山路 云龙山路 华山路 嵩山路 巴山路 庐山路 恒山路 泰山路 燕山路 苍山路 黄山路'),
+ 'river2':(HEXI_BOX,'丽江路 川江街 汉江路 浦江路 清江路 清江南路 湘江路 漓江路 锦江路 闽江路 湛江路'),
+ 'gate':  ((118.66,31.96,118.96,32.16),'中山门大街 太平门西街 太平门路 夹岗门路 安德门大街 定淮门大街 水西门大街 汉中门大街 汉西门大街 江东门北街 沧波门北街 沧波门南街 清凉门大街 玄武门路 草场门大街 观音门街 集庆门大街 麒麟门大道 金川门外街 新民门'),
+ 'ming':  (CITY_BOX,'北安门街 后宰门街 孝陵卫 御道街 明故宫路'),
+ 'craft': (OLD_BOX,'弓箭坊 打钉巷 木匠营 箍桶巷 大油坊巷 火瓦巷 小火瓦巷 明瓦廊 木屐巷 抄纸巷 棉鞋营 扇骨营路 糖坊廊 评事街 羊皮巷 绫庄巷'),
+ 'office':(OLD_BOX,'贡院街 钞库街 户部街 剪子巷 府西街 南捕厅 常府街 马府街 程阁老巷 尚书巷'),
+ 'camp':  (OLD_BOX,'边营 中营 三条营'),
+}
+NAME2CAT={n:(c,box) for c,(box,names) in CATS.items() for n in names.split()}
+# per-road notes shown in the tooltip (sources in README / research notes)
+NOTES={
+ '湖南路':'1930 年定名图上即为湖南路；此前曾称中央党部路','江西路':'1930 年 11 月按省名定名；今路与定名图规划的位置不同',
+ '建宁路':'1930 年定名绥远路（绥远省），后改今名','北京西路':'1930 年代称北平路',
+ '汉中路':'主流说法取自陕西汉中；另说取汉西门、中正路各一字。汉中门是因修此路才开的',
+ '白下路':'1931 年前称中正街','升州路':'1930 年写作昇州路','中山南路':'1930 年称中正路（新街口至白下路一段）',
+ '长江路':'1930 年称国府路','中山路':'1928 年初名迎榇大道，1929 年定名中山大道，1930 年分为中山路、中山北路、中山东路三段',
+ '中山北路':'1928 年初名迎榇大道，1930 年分段定名','中山东路':'1928 年初名迎榇大道，1930 年分段定名',
+ '中央路':'定名图上即标“中央路”；另有初名子午线路、1945 年改名之说，未见出处','黄埔路':'以黄埔军校命名的“机关道路”之说仅见二手资料，未见于定名图',
+ '太平南路':'定名图上为太平路、朱雀路两段','南通路':'城北住宅区支路，以江苏城市命名',
+ '湛江路':'湛江为城市名，夹在这组江河名道路之间','清江南路':'清江路向南的延伸',
+ '汉中门大街':'汉中门 1931—1933 年间开辟，先有汉中路，后有门名','集庆门大街':'集庆门 1992 年新辟',
+ '夹岗门路':'夹岗门为明外郭城门','安德门大街':'安德门为明外郭城门','江东门北街':'江东门为明外郭城门',
+ '沧波门北街':'沧波门为明外郭城门','沧波门南街':'沧波门为明外郭城门','观音门街':'观音门为明外郭城门','麒麟门大道':'麒麟门为明外郭城门',
+ '金川门外街':'金川门外的街；金川门 1957 年拆除','新民门':'路名即城门名（1934 年辟）','汉西门大街':'汉西门即明石城门',
+ '后宰门街':'后宰门由“厚载门”讹变；一说指宫城北门，一说指皇城北门北安门','孝陵卫':'得名于守卫孝陵的孝陵卫','御道街':'明故宫中轴御道',
+ '评事街':'“皮市街”的讹称，元末明初为皮市','棉鞋营':'原名棉甲营，明初为军队制作棉衣棉鞋','糖坊廊':'旧名篾街，竹器作坊区',
+ '扇骨营路':'制扇骨作坊','剪子巷':'原名箭子巷，相传为明初兵器库','户部街':'清初户部迁此（明代户部在明故宫六部区）',
+ '尚书巷':'明吏部尚书倪岳居此，旧名崇礼街','常府街':'明开国功臣常遇春府第','马府街':'郑和（本姓马）府第','程阁老巷':'明末阁老程国祥宅第',
+ '府西街':'明应天府署西侧','南捕厅':'清江宁府南捕通判厅','边营':'明初修城墙时安置兵夫的营房','中营':'明初修城墙时安置兵夫的营房','三条营':'明初修城墙时安置兵夫的营房',
+}
 def inb(c,x0,y0,x1,y1): return x0<=c[0]<=x1 and y0<=c[1]<=y1
 def classify(n,lon,lat):
-  if re.match(rf'^({PROV})(东|西|南|北|中)?路$',n) and inb((lon,lat),118.72,32.055,118.80,32.11): return 'prov'
-  if re.match(rf'^({CITY})(东|西|南|北|中)?路$',n) and inb((lon,lat),118.74,32.04,118.80,32.09): return 'city'
-  if re.match(rf'^({ANC})(东|西|南|北|中)?路$',n) and inb((lon,lat),118.76,32.014,118.81,32.045): return 'anc'
-  if re.match(r'^中山(东|南|北)?路$',n) and inb((lon,lat),118.70,32.0,118.86,32.12): return 'memo'
-  if n in('长江路','黄埔路') and inb((lon,lat),118.77,32.035,118.82,32.06): return 'memo'
-  if re.match(r'^(御道街|明故宫路|北安门街|后宰门街|孝陵卫.*|卫岗.*|午朝门.*)$',n) and not n.endswith('隧道'): return 'ming'
-  if re.match(r'^.+门(东|西|南|北)?(大街|街|路|大道)$',n) and n not in('东门街','西门街') and inb((lon,lat),118.66,31.96,118.96,32.16): return 'gate'
-  if re.match(rf'^({RIV})(东|西)?(街|路|大街)$',n) and inb((lon,lat),118.68,31.97,118.75,32.07):
-    return 'river' if lat < 32.035 else 'river2'   # 河西新城 grid vs. 江东片 (mixed directions)
-  if re.match(rf'^({MTN})(东|西|南|北)?路$',n) and inb((lon,lat),118.68,31.955,118.75,32.04): return 'mtn'
-  if re.search(rf'({OLD})',n) and inb((lon,lat),118.76,32.005,118.81,32.045): return 'old'
-  return None
+  key='糖坊廊' if '糖坊廊' in n else n
+  hit=NAME2CAT.get(key)
+  return hit[0] if hit and inb((lon,lat),*hit[1]) else None
 MAJOR={'motorway','trunk','primary'}; MID={'secondary','tertiary'}
 base={'major':[],'mid':[],'minor':[]}; cats=collections.defaultdict(lambda: collections.defaultdict(list))
 seen=set()
@@ -98,11 +125,10 @@ for e in roads:
   pts=flat(rdp([P(p) for p in g],3))
   c=classify(n,lon,lat)
   if c:
-    nm='糖坊廊' if '糖坊廊' in n else n
-    cats[c][nm].append(pts)
+    cats[c]['糖坊廊' if '糖坊廊' in n else n].append(pts)
   base['major' if hw in MAJOR else 'mid' if hw in MID else 'minor'].append(pts)
 out={'origin':[L0,B0],'k':[KX,KY],'districts':dist,'wall':wall,'metro':list(lines.values()),'stations':stations,'base':base,
- 'cats':{c:[{'n':n,'paths':v} for n,v in sorted(d.items())] for c,d in cats.items()}}
+ 'cats':{c:[dict({'n':n,'paths':v},**({'note':NOTES[n]} if n in NOTES else {})) for n,v in sorted(d.items())] for c,d in cats.items()}}
 json.dump(out,open(OUT,'w'),ensure_ascii=False,separators=(',',':'))
 for c,d in cats.items(): print(c,len(d),' '.join(sorted(d)))
 print({k:len(v) for k,v in base.items()}, len(wall), len(lines), len(stations))

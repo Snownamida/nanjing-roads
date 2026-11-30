@@ -152,22 +152,28 @@ h1 { margin: 0; font: 700 22px/1.2 var(--f-display); letter-spacing: .04em; text
 <script>
 const CATS = [
   { group: '1930 首都干路定名', items: [
-    { id: 'prov', name: '城北 · 省名', c: '#ff5fd2', rule: '城北道路以全国省名命名，含察哈尔、热河、西康等已撤销的民国省份。' },
-    { id: 'city', name: '城中 · 城市名', c: '#ffb000', rule: '城中道路以国内大城市命名。汉中路主流说法取自陕西汉中；南昌、扬州、苏州、镇江等路属同一体系，是否在 1930 年名单内未逐条核实。' },
-    { id: 'anc',  name: '城南 · 南京古称', c: '#b388ff', rule: '城南道路以南京古称命名：白下、建康、建邺、秣陵、集庆。' },
-    { id: 'memo', name: '纪念与机关', c: '#ff3b3b', rule: '中山路原为 1929 年迎接孙中山灵榇修的迎榇大道；中山南路原为中正路；长江路原为国府路；黄埔路以机关命名。' },
+    { id: 'prov', name: '城北 · 省名', c: '#ff5fd2', rule: '1930 年国民政府通过《首都干路定名图》，城北道路多以省名命名，含察哈尔、热河、西康等已撤销的民国省份。建宁路当年叫绥远路，后改名。' },
+    { id: 'city', name: '城中 · 城市名', c: '#ffb000', rule: '城中道路以国内大城市命名：上海、天津、广州、汉口、青岛、北平（今北京西路）。汉中路主流说法取自陕西汉中。' },
+    { id: 'anc',  name: '城南 · 南京古称', c: '#b388ff', rule: '城南一部分道路以南京古称命名：建康、建邺、白下、秣陵、集庆、昇州。定名图上的金陵、长干、石城等路当年没有建成。' },
+    { id: 'south', name: '城南 · 其他定名', c: '#c9a36b', rule: '同一张图上城南的其他干路，名字不是古称：中华、洪武、太平、莫愁、丰富、石鼓、淮海、长乐。所以“城南一律用古称”的说法不准确。' },
+    { id: 'memo', name: '主轴与机关道路', c: '#ff3b3b', rule: '中央路、中山路系等主轴干道。中山路系原为 1928 年的迎榇大道，1930 年分段定名；中山南路当年叫中正路，长江路叫国府路。黄埔路的“机关道路”之说只见于二手资料。' },
+  ]},
+  { group: '民国城北住宅区', items: [
+    { id: 'city2', name: '城北 · 城市名支路', c: '#ffd98a', dash: true, rule: '1929—1937 年城北住宅区的支路，以省会或江苏城市命名，不在 1930 年的干路名单里。年份据《南京地名大全》转引。' },
   ]},
   { group: '河西 · 江河与名山', items: [
-    { id: 'river', name: '横向 · 江河', c: '#2f7bff', rule: '河西新城路网整体偏转约 35°。横向道路以国内江河命名，通名用“街”，实际呈西北—东南走向：富春江、新安江、嘉陵江、金沙江等。' },
-    { id: 'mtn',   name: '纵向 · 名山', c: '#39e58c', rule: '纵向道路以国内名山命名，通名用“路”，实际呈西南—东北走向：庐山、黄山、嵩山、恒山、泰山、燕山等。' },
-    { id: 'river2', name: '江东片 · 江河', c: '#9ec5ff', rule: '河西北部江东一带也以江河命名，但走向不一：汉江路、湘江路、闽江路、丽江路东西向，漓江路、锦江路、清江路、浦江路南北向。' },
+    { id: 'river', name: '横向 · 江河', c: '#2f7bff', rule: '河西新城路网整体偏转约 35°。横向道路以国内江河命名，通名用“街”，实际呈西北—东南走向。据地名专家薛光，起因是 2005 年十运会，想让各地运动员“有家的感觉”。' },
+    { id: 'mtn',   name: '纵向 · 名山', c: '#39e58c', rule: '纵向道路以国内名山命名，通名用“路”，实际呈西南—东北走向：庐山、黄山、嵩山、恒山、泰山、燕山、苍山、巴山、乐山、云龙山、华山。' },
+    { id: 'river2', name: '江东片 · 江河', c: '#9ec5ff', rule: '河西北部江东一带是正南北、正东西的方格，同样以江河命名但走向不一：汉江、湘江、闽江、丽江路东西向，漓江、锦江、清江、浦江路南北向。' },
   ]},
   { group: '城门与明代遗存', items: [
-    { id: 'gate', name: '以城门命名的道路', c: '#00e5ff', rule: '以明代京城、外郭城门及民国新辟城门命名。汉中门是例外：先有 1932 年的汉中路，后开城门借了路名。' },
-    { id: 'ming', name: '明故宫 · 孝陵', c: '#ffe14d', rule: '明故宫与明孝陵相关地名沿用至今，如御道街、北安门街；孝陵卫因明孝陵卫戍部队驻扎得名。' },
+    { id: 'gate', name: '以城门命名的道路', c: '#00e5ff', rule: '以明代京城门、外郭门及民国以后新辟城门命名。卡子门是清代关卡、不是城门，不计入。' },
+    { id: 'ming', name: '明故宫 · 孝陵', c: '#ffe14d', rule: '明故宫与明孝陵相关地名：御道街、北安门街、后宰门街（“厚载门”讹变）、孝陵卫（守陵卫所）。' },
   ]},
   { group: '老城南', items: [
-    { id: 'old', name: '明清坊巷', c: '#ff8a5c', dash: true, pending: true, rule: '多指手工业、市集或官署，如弓箭坊、绫庄巷、箍桶巷、钞库街、户部街。各名来历未逐条核实。' },
+    { id: 'craft', name: '作坊与市集', c: '#ff8a5c', dash: true, rule: '明清手工业作坊和行市留下的街巷名，有的是讹变：评事街原是皮市街，棉鞋营原是棉甲营，糖坊廊旧名篾街。' },
+    { id: 'office', name: '官署与府第', c: '#ff6f91', dash: true, rule: '官署、官库和名人府第：贡院街、钞库街、府西街、南捕厅；常府街（常遇春）、马府街（郑和）、尚书巷、程阁老巷。' },
+    { id: 'camp', name: '营房', c: '#b9c2c6', dash: true, rule: '明初修筑城墙时安置兵夫的营房：边营、中营、三条营。' },
   ]},
 ];
 const CAT = Object.fromEntries(CATS.flatMap(g => g.items).map(c => [c.id, c]));
@@ -233,7 +239,7 @@ function build() {
       if (len > ll) { ll = len; longest = f; }
     }
     let tot = 0; for (const f of r.paths) for (let i = 2; i < f.length; i += 2) tot += Math.hypot(f[i] - f[i - 2], f[i + 1] - f[i - 1]);
-    PATHS.roads.push({ cat: cid, n: r.n, flats: r.paths, path: merge(r.paths), bb, longest, len: tot });
+    PATHS.roads.push({ cat: cid, n: r.n, note: r.note, flats: r.paths, path: merge(r.paths), bb, longest, len: tot });
   }
   PATHS.roads.sort((a, b) => b.len - a.len);
 }
@@ -377,7 +383,7 @@ function drawGrid() {
 }
 
 // bump when data/*.json changes, so browsers and GitHub Pages' 10-minute cache don't pair new code with old data
-const DATA_V = 5;
+const DATA_V = 6;
 let mouse = null;
 let FONT_BODY = '';  // resolved once; reading computed style every frame slowed zooming
 function hud() {
@@ -449,7 +455,7 @@ function setHover(r, x, y) {
   if (!r) { tip.hidden = true; return; }
   const c = CAT[r.cat];
   tip.style.setProperty('--tc', c.c);
-  tip.innerHTML = `<div class="tc">${c.name}${c.pending ? ' · 来历待核' : ''}</div><div class="tn">${r.n}</div><div class="tr2">${c.rule}</div>`;
+  tip.innerHTML = `<div class="tc">${c.name}</div><div class="tn">${r.n}</div>${r.note ? `<div class="tr2" style="color:var(--fg)">${r.note}</div>` : ''}<div class="tr2">${c.rule}</div>`;
   tip.hidden = false;
   const tw = tip.offsetWidth, th = tip.offsetHeight;
   tip.style.left = Math.min(W - tw - 10, x + 14) + 'px';
