@@ -165,7 +165,7 @@ h1 { margin: 0; font: 700 22px/1.2 var(--f-display); letter-spacing: .04em; text
 <script>
 const CATS = [
   { group: '民国城北、城中 · 1930 年定名体系', items: [
-    { id: 'prov', name: '城北 · 省名', c: '#ff5fd2', rule: '1930 年国民政府通过《首都干路定名图》，城北道路多以省名命名，含察哈尔、热河、西康等已撤销的民国省份。这里收城北所有以省名命名的路：云南北路、热河南路是后来延伸出的派生名，四川路名字沿用但位置与定名图不同，建宁路今名非省名但西段原名绥远路，悬停可看各条注记。' },
+    { id: 'prov', name: '城北 · 省名', c: '#ff5fd2', rule: '1930 年国民政府通过《首都干路定名图》，城北道路多以省名命名，含察哈尔、热河、西康等已撤销的民国省份。这里收城北所有以省名命名的路：云南北路、热河南路是后来延伸出的派生名，四川路名字沿用但位置与定名图不同，悬停可看各条注记。今建宁路的前身之一是绥远路，但今名不是省名，不计入。' },
     { id: 'city', name: '城中 · 城市名', c: '#ffb000', rule: '城中道路以国内大城市命名：上海、天津、广州、汉口、青岛、北平（今北京西路）。汉中路主流说法取自陕西汉中。汉口西路是派生名，北京东路是 1959 年配对改名的。' },
     { id: 'anc',  name: '城南 · 南京古称', c: '#b388ff', rule: '城南一部分道路以南京古称命名：建康、建邺、白下、秣陵、集庆、昇州。定名图上的金陵、长干、石城等路当年没有建成。' },
     { id: 'south', name: '城南 · 其他定名', c: '#c9a36b', rule: '同一张图上城南的其他干路，名字不是古称：中华、洪武、太平、莫愁、丰富、石鼓、淮海、长乐。所以“城南一律用古称”的说法不准确。' },
@@ -476,7 +476,7 @@ function drawGrid() {
 }
 
 // bump when data/*.json changes, so browsers and GitHub Pages' 10-minute cache don't pair new code with old data
-const DATA_V = 10;
+const DATA_V = 11;
 let mouse = null;
 let FONT_BODY = '';  // resolved once; reading computed style every frame slowed zooming
 function hud() {
