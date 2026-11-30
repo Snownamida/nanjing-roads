@@ -207,6 +207,7 @@ const LAYERS = [
   { id: 'water', name: '水系', on: true },
   { id: 'terrain', name: '山体与跑道', on: true },
   { id: 'tunnels', name: '穿城隧道', on: false },
+  { id: 'rings', name: '城市环线', on: false },
   { id: 'metro', name: '地铁', on: true },
   { id: 'wall', name: '明城墙', on: true },
   { id: 'gates', name: '城门', on: true },
@@ -260,6 +261,7 @@ function build() {
     hills: (D.terrain?.hills || []).map(h => ({ n: h.n, path: toPath(h.pts, true) })),
     runway: (D.terrain?.runway || []).map(r => toPath(r)),
     tunnels: (D.tunnels || []).map(t => ({ n: t.n, path: merge(t.paths), p: t.paths[0] })),
+    rings: (D.rings || []).map(rg => ({ ...rg, path: merge(rg.paths) })),
     roads: [],
   };
   for (const [cid, list] of Object.entries(D.cats)) for (const r of list) {
@@ -390,6 +392,14 @@ function draw() {
       ctx.strokeStyle = CAT[r.cat].c; ctx.lineWidth = px(4.2); ctx.stroke(r.path);
     }
   }
+  // ring roads (inner, middle, outer G2503)
+  if (layerOn.rings && PATHS.rings.length) {
+    T();
+    for (const rg of PATHS.rings) {
+      ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineWidth = px(rg.id === 'inner' ? 5.2 : 4.2); ctx.stroke(rg.path);
+      ctx.strokeStyle = rg.c; ctx.lineWidth = px(rg.id === 'inner' ? 3 : 2.3); ctx.stroke(rg.path);
+    }
+  }
   // tunnels
   if (layerOn.tunnels && PATHS.tunnels.length) {
     T();
@@ -476,7 +486,7 @@ function drawGrid() {
 }
 
 // bump when data/*.json changes, so browsers and GitHub Pages' 10-minute cache don't pair new code with old data
-const DATA_V = 11;
+const DATA_V = 12;
 let mouse = null;
 let FONT_BODY = '';  // resolved once; reading computed style every frame slowed zooming
 function hud() {
@@ -690,6 +700,7 @@ const TOURS = [
   { name: '河西 35° 旋转网格', cats: ['river', 'mtn', 'river2'], box: [118.67, 31.96, 118.76, 32.07], on: ['water'] },
   { name: '老城南与大校场', cats: ['anc', 'south', 'craft', 'office', 'camp'], box: [118.755, 31.985, 118.83, 32.042], on: ['water', 'terrain'] },
   { name: '城门 · 外郭 · 穿城隧道', cats: ['gate', 'ming', 'panju'], box: [118.70, 31.97, 118.92, 32.15], on: ['wall', 'gates', 'outer', 'tunnels'] },
+  { name: '三级城市环线', cats: ['panju'], box: [118.58, 31.83, 119.02, 32.25], on: ['rings', 'water', 'wall'] },
   { name: '重置全图', cats: [] },
 ];
 function setLayer(id, val) {
