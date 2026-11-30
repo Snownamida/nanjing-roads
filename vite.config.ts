@@ -1,0 +1,8 @@
+import { defineConfig } from 'vitest/config';
+
+// Relative base: the site is served from https://snownamida.github.io/nanjing-roads/ (and works from any sub-path).
+export default defineConfig({
+  base: './',
+  build: { target: 'es2022', sourcemap: true },
+  test: { environment: 'jsdom', include: ['tests/**/*.test.ts'] },
+});

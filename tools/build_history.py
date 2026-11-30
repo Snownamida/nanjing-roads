@@ -1,61 +1,19 @@
-"""Build data/history.json: Nanjing county-level divisions for each era since 2000.
+"""Build public/data/history.json: Nanjing county-level divisions for each era since 2000.
 
 Inputs (in RAW dir): admin.json (OSM admin_level=6), sub.json (OSM admin_level=8
 街道/镇), ohm_geom.json (OpenHistoricalMap 浦口区/江浦县 before 2002).
 Old 下关区 / 白下区 / 大厂区 have no historical geometry; they are approximated
 as the union of today's 街道 that the sources list as theirs.
 """
-import json, math, sys, collections
+import json, os, sys, collections
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from nanjing_data.geo import project as P, rdp, assemble_rings as rings, area_centroid as area_c, point_in_ring as inside  # noqa: E402
 RAW, OUT = sys.argv[1], sys.argv[2]
-L0, B0 = 118.78, 32.04
-KX = 111320 * math.cos(math.radians(B0)); KY = 110574
-P = lambda p: (round((p['lon'] - L0) * KX), round(-(p['lat'] - B0) * KY))
 J = lambda f: json.load(open(f'{RAW}/{f}'))['elements']
-
-def rdp(pts, eps):
-    if len(pts) < 3: return pts
-    if pts[0] == pts[-1] and len(pts) > 4:
-        h = len(pts) // 2; return rdp(pts[:h+1], eps)[:-1] + rdp(pts[h:], eps)
-    a, b = pts[0], pts[-1]; dx, dy = b[0]-a[0], b[1]-a[1]; n = math.hypot(dx, dy) or 1
-    dm, i = 0, 0
-    for k in range(1, len(pts)-1):
-        d = abs(dy*(pts[k][0]-a[0]) - dx*(pts[k][1]-a[1])) / n
-        if d > dm: dm, i = d, k
-    return rdp(pts[:i+1], eps)[:-1] + rdp(pts[i:], eps) if dm > eps else [a, b]
 
 def ways_of(rel):
     return {m['ref']: [P(p) for p in m['geometry']] for m in rel['members']
             if m['type'] == 'way' and m.get('role') in ('outer', '') and m.get('geometry')}
-
-def rings(ways):
-    segs = [list(w) for w in ways]; out = []
-    while segs:
-        r = segs.pop(0); ch = True
-        while ch and r[0] != r[-1]:
-            ch = False
-            for i, s in enumerate(segs):
-                if s[0] == r[-1]: r += s[1:]
-                elif s[-1] == r[-1]: r += s[::-1][1:]
-                elif s[-1] == r[0]: r = s + r[1:]
-                elif s[0] == r[0]: r = s[::-1] + r[1:]
-                else: continue
-                segs.pop(i); ch = True; break
-        out.append(r)
-    return out
-
-def area_c(r):
-    A = cx = cy = 0
-    for i in range(len(r)):
-        (x0, y0), (x1, y1) = r[i], r[(i+1) % len(r)]
-        c = x0*y1 - x1*y0; A += c; cx += (x0+x1)*c; cy += (y0+y1)*c
-    return (A/2, cx/(3*A), cy/(3*A)) if A else (0, 0, 0)
-
-def inside(pt, r):
-    x, y = pt; c = False
-    for i in range(len(r)):
-        (x0, y0), (x1, y1) = r[i-1], r[i]
-        if (y0 > y) != (y1 > y) and x < (x1-x0)*(y-y0)/(y1-y0) + x0: c = not c
-    return c
 
 dist = {r['tags']['name']: ways_of(r) for r in J('admin.json')}
 dist_rings = {n: rings(w.values()) for n, w in dist.items()}

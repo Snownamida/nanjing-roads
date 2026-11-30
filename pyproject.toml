@@ -1,0 +1,19 @@
+[project]
+name = "nanjing-roads-data"
+version = "1.0.0"
+description = "Data build for 南京路名图谱: OSM extracts → public/data/*.json"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tools/tests"]
+pythonpath = ["tools"]
+
+[tool.ruff]
+line-length = 160
+target-version = "py310"
+src = ["tools"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+# The three build_*.py files are compact pipeline scripts; style rules apply to the shared package and tests.
+per-file-ignores = { "tools/build*.py" = ["E", "W", "B", "F841"], "tools/nanjing_data/categories.py" = ["E501"] }  # long road-name lists are data

@@ -1,4 +1,4 @@
-"""Rebuild the ring-road layer (data/nanjing.json → rings) from OSM.
+"""Rebuild the ring-road layer (public/data/nanjing.json → rings) from OSM.
 
 RAW/ring2.json: Overpass `relation["name"="南京快速内环"]` + motorways with refs G42/G36/G25 (out geom).
 Inner ring  = members of the OSM relation 南京快速内环.
@@ -6,19 +6,13 @@ Inner ring  = members of the OSM relation 南京快速内环.
               the 江北 pieces already in the file (二桥/江北大道/五桥 approaches) are kept.
 Outer ring (G2503) is left as is.
 """
-import json, math, sys
+import json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from nanjing_data.geo import rdp  # noqa: E402
 RAW, OUT = sys.argv[1], sys.argv[2]
 d = json.load(open(OUT))
 L0, B0 = d['origin']; KX, KY = d['k']
 P = lambda p: [round((p['lon']-L0)*KX), round(-(p['lat']-B0)*KY)]
-def rdp(pts, eps):
-    if len(pts) < 3: return pts
-    a, b = pts[0], pts[-1]; dx, dy = b[0]-a[0], b[1]-a[1]; n = math.hypot(dx, dy) or 1
-    dm, i = 0, 0
-    for k in range(1, len(pts)-1):
-        dd = abs(dy*(pts[k][0]-a[0]) - dx*(pts[k][1]-a[1])) / n
-        if dd > dm: dm, i = dd, k
-    return rdp(pts[:i+1], eps)[:-1] + rdp(pts[i:], eps) if dm > eps else [a, b]
 flat = lambda g: [c for p in rdp([P(x) for x in g], 4) for c in p]
 els = json.load(open(f'{RAW}/ring2.json'))['elements']
 rel = next(e for e in els if e['type'] == 'relation' and e['tags'].get('name') == '南京快速内环')

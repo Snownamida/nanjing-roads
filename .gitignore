@@ -1,2 +1,8 @@
+node_modules/
+dist/
 raw/
 _*.html
+.pytest_cache/
+__pycache__/
+.ruff_cache/
+*.tsbuildinfo
