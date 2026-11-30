@@ -1107,7 +1107,18 @@ function histLabels(place) {
 addEventListener('resize', resize);
 FONT_BODY = getComputedStyle(document.body).getPropertyValue('--f-body');
 resize();
-const getJSON = u => fetch(u + '?v=' + DATA_V).then(r => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); });
+// Data text (road/station names from OSM, notes) is interpolated into innerHTML in many places.
+// Neutralise markup once at load: HTML-special ASCII chars become their full-width forms (canvas text looks the same),
+// and every colour must be a plain hex value before it reaches a style attribute.
+const SAFE_CHARS = { '<': '＜', '>': '＞', '&': '＆', '"': '＂', "'": '＇', '`': '｀' };
+const HEX = /^#[0-9a-fA-F]{3,8}$/;
+function sanitize(v, key) {
+  if (typeof v === 'string') return /^(c|colour|color)$/.test(key) ? (HEX.test(v) ? v : '#888888') : v.replace(/[<>&"'`]/g, ch => SAFE_CHARS[ch]);
+  if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) v[i] = sanitize(v[i]); return v; }
+  if (v && typeof v === 'object') { for (const k in v) v[k] = sanitize(v[k], k); return v; }
+  return v;
+}
+const getJSON = u => fetch(u + '?v=' + DATA_V).then(r => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }).then(j => sanitize(j));
 const P_HIST = getJSON('data/history.json');   // requested in parallel with the map data, used by loadHist()
 Promise.all([getJSON('data/nanjing.json'), getJSON('data/gates.json')]).then(([d, g]) => {
   for (const rg of d.rings || []) if (rg.jiangbei) rg.paths = rg.jiangbei.concat(rg.paths);   // 绕城公路: 江北 pieces + 江南 section

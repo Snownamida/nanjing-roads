@@ -55,6 +55,7 @@ for e in J('metro.json'):
   if e['type']!='relation': continue
   t=e['tags']; ref=t.get('ref')
   if ref in ('S1-S7 Exp',): continue
+  if not re.fullmatch(r'#[0-9a-fA-F]{3,8}',t.get('colour','')): t=dict(t,colour='#888888')   # only plain hex colours reach the page
   L=lines.setdefault(ref,{'ref':ref,'name':re.sub(r'[:：].*','',t.get('name','')).replace('南京地铁','').replace('南京','').strip(),'colour':t.get('colour'),'kind':t['route'],'paths':[]})
   for m in e['members']:
     if m['type']=='way' and m.get('role','')=='' and m.get('geometry') and (ref,m['ref']) not in seen:
