@@ -33,8 +33,7 @@ for e in els:
 for r in d['rings']:
     if r['id'] == 'inner': r['paths'] = inner
     if r['id'] == 'middle':
-        r['paths'] = r.pop('jiangbei', None) or r['paths']   # 江北 pieces (二桥、江北大道、五桥) as first drawn
-        r['jiangbei'] = r['paths']
-        r['paths'] = r['paths'] + mid
+        if 'jiangbei' not in r: r['jiangbei'] = r['paths']   # 江北 pieces (二桥、江北大道、五桥) as first drawn
+        r['paths'] = mid                                     # page draws jiangbei + paths
     print(r['id'], len(r['paths']))
 json.dump(d, open(OUT, 'w'), ensure_ascii=False, separators=(',', ':'))

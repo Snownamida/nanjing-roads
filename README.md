@@ -19,19 +19,30 @@ python3 -m http.server 8000
 
 ## 数据
 
-- 底图来自 OpenStreetMap（© OpenStreetMap 贡献者，ODbL），2026-11-30 通过 Overpass API 获取。
-- `tools/queries/` 是 Overpass 查询，`tools/build.py` 把原始数据投影、简化、分类后生成 `data/nanjing.json`：
+底图来自 OpenStreetMap（© OpenStreetMap 贡献者，ODbL），2026-11-30 通过 Overpass API 获取；2002 年前的浦口区、江浦县边界来自 OpenHistoricalMap（CC0）。
+
+重新生成数据：
 
 ```bash
-python3 tools/build.py <原始数据目录> data/nanjing.json
+tools/fetch_raw.sh raw      # 下载全部原始数据到 raw/（不入库）
+tools/build_all.sh raw      # 依次运行 build.py、build_rings.py、build_history.py
 ```
 
-- 「区划」图层可在面板里切换年代（`data/history.json`，由 `tools/build_history.py` 生成），展示 2000 年以来四个阶段的区县划分。2002 年前的浦口区、江浦县边界取自 OpenHistoricalMap（CC0）；下关区、白下区、大厂区没有历史边界数据，按史料所辖街道用今日街道边界拼合，属近似。
-- 页面地址加 `#history` 或 `#e2000`、`#e2002` 等可直接打开对应年代并缩放到全市。
+改了数据之后，把 `index.html` 里的 `DATA_V` 加 1，浏览器才会取新文件。
 
-- 「城门」图层（`data/gates.json`，人工整理）标出明城墙（京城）29 座城门：明初十三门、清末民国增辟 11 门、1949 年后新辟 5 门。形状表示年代，填色表示现状；标签写今名，明代原名不同的另起一行注出，悬停可看全部别称、开辟年份和现状。已拆城门按同名的桥、立交、广场等大致定位；小北门位置未核实，只列在面板中。另有可选图层「外郭十八门」标出明外郭 18 门及清代税卡卡子门，「水系」「山体与跑道」「穿城隧道」提供自然地理与工程脉络底图。
+### 哪些是脚本生成的，哪些是手工维护的
 
-- 城市环线：`tools/build_rings.py` 从 OSM 重建快速内环（取 OSM 路线关系“南京快速内环”）和绕城公路江南段（沪蓉高速刘村—马群段、宁洛高速马群—东杨坊段），查询在 `tools/queries/rings.overpassql`。
+| 数据 | 来源 | 维护方式 |
+|---|---|---|
+| `nanjing.json` 路网、道路分类、地铁与站点线路、明城墙、现行区划 | OSM | `tools/build.py` 生成；分类规则和每条路的注记写在其中的 `CATS`、`NOTES` |
+| `nanjing.json` 快速内环、绕城公路江南段 | OSM（路线关系“南京快速内环”、沪蓉/宁洛高速） | `tools/build_rings.py` 生成 |
+| `nanjing.json` 绕城公路江北段、G2503 外环、立交与过江通道（`hubs`）、水系、山体、跑道、穿城隧道及其说明 | 手工整理 | 直接编辑 JSON；生成脚本会原样保留这些字段 |
+| `history.json` 各年代区县边界 | OSM 街道边界 + OHM | `tools/build_history.py` 生成；下关、白下、大厂按所辖街道拼合，属近似 |
+| `gates.json` 京城城门、外郭十八门 | 手工整理（来源见 `research/C_gates.md`） | 直接编辑 JSON |
+
+### 分享链接
+
+页面地址可以带锚点直达某个视图：`#road=颐和路`、`#gate=中华门`、`#hub=新庄立交`、`#station=新街口`、`#cat=prov,city`、`#tour=河西 35° 旋转网格`、`#era=e2002`（旧写法 `#e2002`、`#history` 仍可用）。点击道路、城门、导览、年代时地址会自动更新，可直接复制分享。
 
 ## 分类依据
 

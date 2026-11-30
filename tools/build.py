@@ -63,7 +63,19 @@ stations={}
 for e in J('metro.json'):
   if e['type']=='node' and e.get('tags',{}).get('name'):
     n=e['tags']['name']; stations.setdefault(n,P(e))
-stations=[{'n':k,'p':v} for k,v in stations.items()]
+# lines per station: each route's stop positions (role=stop) matched to the nearest station node within 300 m
+st_lines={k:set() for k in stations}
+for e in J('metro.json'):
+  if e['type']!='relation': continue
+  ref=e['tags'].get('ref')
+  if ref in ('S1-S7 Exp',): continue
+  for m in e['members']:
+    if m['type']!='node' or not m.get('role','').startswith('stop') or 'lat' not in m: continue
+    q=P(m); best=min(stations.items(),key=lambda kv:(kv[1][0]-q[0])**2+(kv[1][1]-q[1])**2)
+    if math.hypot(best[1][0]-q[0],best[1][1]-q[1])<300: st_lines[best[0]].add(ref)
+order=lambda r:(0,int(r)) if r.isdigit() else (1,r)
+stations=[{'n':k,'p':v,'l':sorted(st_lines[k],key=order)} for k,v in stations.items()]
+print('stations with lines',sum(1 for x in stations if x['l']),'/',len(stations),'transfer',sum(1 for x in stations if len(x['l'])>1))
 
 # roads
 roads=J('roads.json')+[e for e in J('old.json') if e['tags'].get('highway')]

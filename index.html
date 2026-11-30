@@ -56,6 +56,22 @@ h1 { margin: 0; font: 700 22px/1.2 var(--f-display); letter-spacing: .04em; text
 .chip[aria-pressed="true"] i { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 6px var(--accent); }
 
 .group { padding: 12px 18px 4px; }
+.fold { border-bottom: 1px solid var(--line); }
+.fold > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 10px 18px; font-size: 12.5px; font-weight: 600; color: #8fb3bd; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: "▸"; color: var(--accent); font-size: 10px; margin-right: 6px; transition: transform .15s; display: inline-block; }
+.fold[open] > summary::before { transform: rotate(90deg); }
+.fold > summary b { flex: 1; font-weight: 600; }
+.fold > summary span { font: 400 11px/1 var(--f-mono); color: var(--dim); }
+.fold > summary:hover { color: #fff; }
+.fold > summary:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+.fold > .group, .fold > .era { padding-top: 0; border-bottom: 0; }
+.lkey { display: grid; grid-template-columns: 26px 1fr; gap: 6px 8px; align-items: center; padding: 0 18px 12px; font-size: 11.5px; color: var(--dim); }
+.lkey i { display: inline-block; justify-self: center; }
+.doubts { padding: 0 18px 12px; display: grid; gap: 6px; font-size: 11.5px; line-height: 1.5; color: var(--dim); }
+.doubts button { text-align: left; background: transparent; border: 0; border-left: 2px solid #5a4a22; padding: 2px 0 2px 8px; color: var(--dim); font: inherit; cursor: pointer; }
+.doubts button b { color: var(--fg); font-weight: 600; margin-right: 6px; }
+.doubts button:hover { border-left-color: #ffcf6b; color: var(--fg); }
 .gtitle { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 600 10px/1.4 var(--f-mono); letter-spacing: .14em; color: var(--dim); text-transform: uppercase; margin-bottom: 6px; }
 .gtitle b { font-weight: 600; color: #8fb3bd; letter-spacing: .06em; text-transform: none; font-family: var(--f-body); font-size: 12px; }
 .cat { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 10px; align-items: center; width: 100%; text-align: left; background: transparent; border: 0; border-left: 2px solid transparent; color: var(--fg); padding: 7px 6px 7px 8px; cursor: pointer; font: inherit; }
@@ -143,13 +159,15 @@ h1 { margin: 0; font: 700 22px/1.2 var(--f-display); letter-spacing: .04em; text
     </div>
     <div class="tours" id="tours"></div>
     <div class="layers" id="layers"></div>
+<details class="fold" id="eraFold"><summary><b>区划年代</b><span>2000—今 · 4 个阶段</span></summary>
 <section class="era" id="era" aria-label="区划年代">
-  <div class="era-title">区划年代</div>
   <div class="era-steps" id="eraSteps"></div>
   <p class="era-note" id="eraNote"></p>
   <p class="era-src">虚线为县。下关、白下、大厂及其相邻区按史料所辖街道用今日街道边界拼合（近似）；2002 年前浦口区、江浦县边界取自 OpenHistoricalMap；其余按今日边界绘制，未体现 2002 年建邺区南扩至河西等区界调整。</p>
-</section>
+</section></details>
+    <details class="fold" id="layerKey"><summary><b>图层图例</b><span>符号说明</span></summary><div class="lkey" id="lkey"></div></details>
     <div id="legend"></div>
+    <details class="fold" id="doubtFold"><summary><b>存疑清单</b><span id="doubtCount"></span></summary><div class="crule" style="padding:0 18px 8px">注记里写了“未核实”“另说”“相传”等限定语的条目，点击可定位。</div><div class="doubts" id="doubts"></div></details>
     <div class="group" id="resetWrap" hidden><button class="btn" id="reset">取消筛选，显示全部分类</button></div>
   </div>
   <div class="foot">
@@ -488,7 +506,7 @@ function drawGrid() {
 }
 
 // bump when data/*.json changes, so browsers and GitHub Pages' 10-minute cache don't pair new code with old data
-const DATA_V = 16;
+const DATA_V = 17;
 let mouse = null;
 let FONT_BODY = '';  // resolved once; reading computed style every frame slowed zooming
 function hud() {
@@ -567,12 +585,53 @@ function setHover(r, x, y) {
   tip.style.top = Math.min(H - th - 10, Math.max(10, y + 14)) + 'px';
 }
 
+// ---- layer legend (symbols for every non-road layer)
+function buildLayerKey() {
+  const line = (c, dash, w = 3) => `<i style="width:22px;height:0;border-top:${w}px ${dash ? 'dashed' : 'solid'} ${c}"></i>`;
+  const box = (c, shape) => `<i style="width:9px;height:9px;border:2px solid ${c};${shape === 'c' ? 'border-radius:50%' : ''}${shape === 'd' ? ';transform:rotate(45deg)' : ''}"></i>`;
+  const tri = c => `<i style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:10px solid ${c}"></i>`;
+  const fill = c => `<i style="width:18px;height:11px;background:${c}"></i>`;
+  const rows = [
+    [line('rgba(255,228,185,.95)'), '明城墙（现存段）'],
+    [line('rgba(77,208,225,.7)', true, 2), '外郭十八门示意连线'],
+    [tri('#4dd0e1'), '明外郭城门'],
+    [`<i style="color:#ffcf6b;font:700 13px/1 sans-serif">✕</i>`, '卡子门（清代税卡）'],
+    ...(D.rings || []).map(r => [line(r.c), r.name]),
+    [box('#ff6b6b', 'c'), '内环立交枢纽'],
+    [box('#ffd166'), '跨江大桥'],
+    [tri('#38bdf8'), '过江隧道'],
+    [line('rgba(255,120,60,.9)', true), '穿城隧道'],
+    [fill('rgba(20,78,118,.6)'), '水系'],
+    [fill('rgba(42,110,74,.45)'), '山体'],
+    [line('rgba(255,196,80,.8)', false, 4), '大校场机场跑道'],
+    [`<i style="width:7px;height:7px;border:1.5px solid #e6f5fa;border-radius:50%"></i>`, '地铁站（放大后显示，悬停看线路）'],
+  ];
+  const metro = [...D.metro].sort((a, b) => lineOrder(a) - lineOrder(b)).map(m => `<span style="display:inline-block;margin:0 4px 4px 0;padding:1px 5px;background:${m.colour};color:#000;font-size:10.5px;font-weight:700">${lineLabel(m, true)}</span>`).join('');
+  document.getElementById('lkey').innerHTML = rows.map(([sym, t]) => sym + `<span>${t}</span>`).join('') + `<span></span><div style="line-height:1">${metro}</div>`;
+}
+// ---- 存疑清单: every note that carries a hedge word
+const DOUBT_RE = /未核实|另说|另有|相传|存疑|推测|一说|传说|未见|仅见|转引|有冲突|两说/;
+function buildDoubts() {
+  const items = [];
+  for (const r of PATHS.roads) if (r.note && DOUBT_RE.test(r.note)) items.push({ n: r.n, t: r.note, go: () => flyTo(r) });
+  for (const g of GATES || []) { const t = [g.opened, ...g.names, g.statusNote].filter(x => DOUBT_RE.test(x)).join('；'); if (t || g.approx || !g.pos) items.push({ n: g.now + '（城门）', t: t || (g.pos ? '位置按同名地物大致标出' : '位置未核实'), go: () => g.pos && flyToGate(g) }); }
+  for (const g of OUTER_GATES || []) if (g.note && DOUBT_RE.test(g.note)) items.push({ n: g.now + '（外郭）', t: g.note, go: () => { setLayer('outer', true); flyToGate(g); } });
+  for (const h of D.hubs || []) if (DOUBT_RE.test(h.note)) items.push({ n: h.n, t: h.note, go: () => flyToHub(h) });
+  for (const [n, t] of Object.entries(D.waterNotes || {})) if (DOUBT_RE.test(t)) items.push({ n, t, go: () => {} });
+  for (const [n, t] of Object.entries(D.terrain?.hillNotes || {})) if (DOUBT_RE.test(t)) items.push({ n, t, go: () => {} });
+  document.getElementById('doubtCount').textContent = items.length + ' 条';
+  const box = document.getElementById('doubts'); box.innerHTML = '';
+  for (const it of items) { const b = document.createElement('button'); b.innerHTML = `<b>${it.n}</b>${it.t}`; b.onclick = it.go; box.appendChild(b); }
+}
+
 // ---- 城门
 let buildGateLegend = null;
 function gateLegend(leg) {
-  const sec = document.createElement('div'); sec.className = 'group'; sec.id = 'gateLegend';
+  const fold = document.createElement('details'); fold.className = 'fold';
+  fold.innerHTML = `<summary><b>明城墙城门</b><span>${GATES.length} 座</span></summary>`;
+  const sec = document.createElement('div'); sec.className = 'group'; sec.id = 'gateLegend'; fold.appendChild(sec);
   const sym = (era, st) => { const c = GATE_STATUS[st]; const shape = era === 'ming' ? 'transform:rotate(45deg);width:8px;height:8px' : era === 'late' ? 'width:9px;height:9px' : 'width:10px;height:10px;border-radius:50%'; return `<i style="display:inline-block;${shape};background:${c.fill || 'transparent'};border:1.5px ${st === 'gone' ? 'dashed' : 'solid'} ${c.stroke};margin-right:6px;vertical-align:-1px"></i>`; };
-  let html = `<div class="gtitle"><b>明城墙城门</b><span>${GATES.length} 座</span></div><div class="crule" style="margin:0 0 8px">形状表示年代，填色表示现状。标签写今名，明代原名不同的另起一行注出。</div><div class="gkey">`;
+  let html = `<div class="crule" style="margin:0 0 8px">形状表示年代，填色表示现状。标签写今名，明代原名不同的另起一行注出。</div><div class="gkey">`;
   for (const e in GATE_ERA) html += `<span>${sym(e, 'standing')}${GATE_ERA[e]}</span>`;
   for (const st in GATE_STATUS) html += `<span>${sym('late', st)}${GATE_STATUS[st].name}</span>`;
   html += '</div>';
@@ -583,7 +642,7 @@ function gateLegend(leg) {
   }
   sec.innerHTML = html;
   sec.querySelectorAll('[data-gate]').forEach(b => { const g = GATES.find(x => x.now === b.dataset.gate); b.onclick = () => { if (g.pos) flyToGate(g); else { tip.style.setProperty('--tc', '#7d949b'); tip.innerHTML = gateCard(g); const r = b.getBoundingClientRect(); placeTip(r.right, r.top); } }; });
-  leg.appendChild(sec);
+  leg.appendChild(fold);
 }
 const GATE_STATUS = {
   orig:     { name: '现存明代原构', fill: '#ffd27a', stroke: '#ffd27a' },
@@ -722,12 +781,14 @@ function hitRing(sx, sy) {
   }
   return best;
 }
-let STATION_LINES = null;   // station name -> metro lines whose track passes within 250 m
+let STATION_LINES = null;   // station name -> metro lines (OSM route stops; proximity fallback)
 function stationLines() {
   if (STATION_LINES) return STATION_LINES;
   STATION_LINES = new Map();
+  const byRef = Object.fromEntries(D.metro.map(m => [m.ref, m]));
   for (const st of D.stations) {
-    const ls = [];
+    if (st.l && st.l.length) { STATION_LINES.set(st.n, st.l.map(r => byRef[r]).filter(Boolean)); continue; }   // from OSM route stop members
+    const ls = [];   // fallback: lines passing within 250 m
     for (const m of D.metro) {
       let hit = false;
       for (const f of m.paths) { for (let i = 0; i < f.length; i += 2) if (Math.abs(f[i] - st.p[0]) < 250 && Math.abs(f[i + 1] - st.p[1]) < 250 && Math.hypot(f[i] - st.p[0], f[i + 1] - st.p[1]) < 250) { hit = true; break; } if (hit) break; }
@@ -743,8 +804,13 @@ function hitStation(sx, sy) {
   for (const st of D.stations) { const dd = Math.hypot(st.p[0] * view.s + view.x - sx, st.p[1] * view.s + view.y - sy); if (dd < bd) { bd = dd; best = st; } }
   return best;
 }
+function lineLabel(m, short) {   // '1 号线' / 'S8 号线' / '河西有轨电车'
+  if (m.kind === 'light_rail') { const n = m.name.split(/\s/)[0]; return short ? n.replace('有轨电车', '电车') : n; }
+  return short ? m.ref : m.ref + ' 号线';
+}
+const lineOrder = m => m.kind === 'light_rail' ? 3e3 : /^[0-9]+$/.test(m.ref) ? +m.ref : 1e3 + parseInt(m.ref.slice(1) || '0');
 function lineBadge(m) {
-  const label = /^[0-9]+$/.test(m.ref) ? m.ref + ' 号线' : m.kind === 'light_rail' ? m.name : m.ref + ' 号线';
+  const label = lineLabel(m);
   return `<span style="display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:2px;background:${m.colour};color:#000;font-weight:700;font-size:11px">${label}</span>`;
 }
 
@@ -778,7 +844,7 @@ function pick(x, y) {
   const hb = hitHub(x, y);
   if (hb) { hoverRoad = null; hoverGate = null; const col = hb.kind === 'hub' ? '#ff6b6b' : hb.kind === 'bridge' ? '#ffd166' : '#38bdf8'; tip.style.setProperty('--tc', col); tip.innerHTML = `<div class="tc">${hb.kind === 'hub' ? '内环立交枢纽' : hb.kind === 'bridge' ? '跨江大桥' : '过江隧道'}</div><div class="tn">${hb.n}</div><div class="tr2">${hb.note}</div>`; placeTip(x, y); return; }
   const st = hitStation(x, y);
-  if (st) { hoverRoad = null; hoverGate = null; const ls = stationLines().get(st.n) || []; tip.style.setProperty('--tc', ls[0]?.colour || '#dfe9ec'); tip.innerHTML = `<div class="tc">地铁站${ls.length > 1 ? ' · 换乘' : ''}</div><div class="tn">${st.n}</div><div>${ls.map(lineBadge).join('')}</div>`; placeTip(x, y); return; }
+  if (st) { hoverRoad = null; hoverGate = null; const ls = stationLines().get(st.n) || []; tip.style.setProperty('--tc', ls[0]?.colour || '#dfe9ec'); tip.innerHTML = `<div class="tc">地铁站${ls.length > 1 ? ' · 换乘' : ''}</div><div class="tn">${st.n}</div><div>${[...ls].sort((a, b) => lineOrder(a) - lineOrder(b)).map(lineBadge).join('')}</div>`; placeTip(x, y); return; }
   const road = hit(x, y);
   if (!road) { const rg = hitRing(x, y); if (rg) { hoverRoad = null; hoverGate = null; tip.style.setProperty('--tc', rg.c); tip.innerHTML = `<div class="tc">城市环线</div><div class="tn">${rg.name}</div><div class="tr2">${rg.note}</div>`; placeTip(x, y); return; } }
   if (!road) { const bg = hitBackground(x, y); if (bg) { hoverRoad = null; hoverGate = null; tip.style.setProperty('--tc', bg.c); tip.innerHTML = `<div class="tc">${bg.kind}</div><div class="tn">${bg.n}</div>${bg.note ? `<div class="tr2">${bg.note}</div>` : ''}`; placeTip(x, y); return; } }
@@ -791,7 +857,7 @@ function flyToGate(g) {
   hoverGate = g; dirty();
   const [x, y] = gateXY(g), col = g.kind ? (g.kind === 'checkpoint' ? '#ffcf6b' : '#4dd0e1') : GATE_STATUS[g.status].stroke;
   tip.style.setProperty('--tc', col); tip.innerHTML = gateCard(g); placeTip(x, y);
-  history.replaceState(null, '', '#gate=' + encodeURIComponent(g.now));
+  setHash('gate=' + encodeURIComponent(g.now));
 }
 
 function flyTo(r) {
@@ -801,7 +867,7 @@ function flyTo(r) {
   view.s = s; view.x = padL + (W - padL - 20) / 2 - (x0 + x1) / 2 * s; view.y = 40 + (H - padB - 40) / 2 - (y0 + y1) / 2 * s;
   flashRoad = r; dirty();
   clearTimeout(flyTo.t); flyTo.t = setTimeout(() => { flashRoad = null; dirty(); }, 2400);
-  history.replaceState(null, '', '#road=' + encodeURIComponent(r.n));
+  setHash('road=' + encodeURIComponent(r.n));
 }
 
 const TOURS = [
@@ -812,11 +878,28 @@ const TOURS = [
   { name: '三级城市环线', cats: ['panju'], box: [118.58, 31.83, 119.02, 32.25], on: ['rings', 'water', 'wall', 'hubs'] },
   { name: '重置全图', cats: [] },
 ];
+function runTour(t) {
+  selected.clear(); t.cats.forEach(c => selected.add(c));
+  if (t.on) t.on.forEach(id => setLayer(id, true));
+  syncCats();
+  if (t.box) fitBox(t.box); else fitHome();
+  dirty();
+}
+function flyToHub(hb) {
+  setLayer('hubs', true);
+  const padL = W >= 1000 ? 380 : 20; view.s = 0.14; view.x = padL + (W - padL) / 2 - hb.p[0] * view.s; view.y = H / 2 - hb.p[1] * view.s;
+  setHash('hub=' + encodeURIComponent(hb.n)); dirty();
+}
+function flyToStation(st) {
+  setLayer('metro', true); setLayer('stations', true);
+  const padL = W >= 1000 ? 380 : 20; view.s = 0.2; view.x = padL + (W - padL) / 2 - st.p[0] * view.s; view.y = H / 2 - st.p[1] * view.s;
+  setHash('station=' + encodeURIComponent(st.n)); dirty();
+}
 function setLayer(id, val) {
   layerOn[id] = val;
   const b = document.getElementById('layer-' + id);
   if (b) b.setAttribute('aria-pressed', val);
-  if (id === 'dist') document.getElementById('era').hidden = !val;
+  if (id === 'dist') document.getElementById('eraFold').hidden = !val;
 }
 function fitBox(b) {
   const [x0, y0] = ll2w(b[0], b[3]), [x1, y1] = ll2w(b[2], b[1]);
@@ -844,7 +927,10 @@ function initSearch() {
       if ((g.now + ' ' + g.note).toLowerCase().includes(q)) hits.push({ label: g.now, sub: g.kind === 'checkpoint' ? '清代税卡' : '明外郭门', fn: () => { setLayer('outer', true); flyToGate(g); } });
     }
     if (D?.hubs) for (const hb of D.hubs) {
-      if ((hb.n + ' ' + hb.note).toLowerCase().includes(q)) hits.push({ label: hb.n, sub: hb.kind === 'hub' ? '内环立交' : hb.kind === 'bridge' ? '跨江大桥' : '过江隧道', fn: () => { setLayer('hubs', true); const padL = W >= 1000 ? 380 : 20; view.s = 0.14; view.x = padL + (W - padL) / 2 - hb.p[0] * view.s; view.y = H / 2 - hb.p[1] * view.s; dirty(); } });
+      if ((hb.n + ' ' + hb.note).toLowerCase().includes(q)) hits.push({ label: hb.n, sub: hb.kind === 'hub' ? '内环立交' : hb.kind === 'bridge' ? '跨江大桥' : '过江隧道', fn: () => flyToHub(hb) });
+    }
+    if (D?.stations) for (const st of D.stations) {
+      if (st.n.toLowerCase().includes(q)) hits.push({ label: st.n, sub: '地铁站' + (st.l && st.l.length ? ' · ' + st.l.join('/') : ''), fn: () => flyToStation(st) });
     }
     res.innerHTML = '';
     if (!hits.length) { res.innerHTML = '<div class="crule" style="padding:4px 2px">无匹配结果</div>'; res.hidden = false; return; }
@@ -863,12 +949,7 @@ function buildUI() {
   const tours = document.getElementById('tours');
   for (const t of TOURS) {
     const b = document.createElement('button'); b.className = 'tour'; b.textContent = t.name;
-    b.onclick = () => {
-      selected.clear(); t.cats.forEach(c => selected.add(c));
-      if (t.on) t.on.forEach(id => setLayer(id, true));
-      syncCats();
-      if (t.box) fitBox(t.box); else fitHome();
-    };
+    b.onclick = () => { runTour(t); setHash(t.box ? 'tour=' + encodeURIComponent(t.name) : ''); };
     tours.appendChild(b);
   }
   initSearch();
@@ -876,15 +957,16 @@ function buildUI() {
   for (const l of LAYERS) {
     const b = document.createElement('button'); b.className = 'chip'; b.id = 'layer-' + l.id;
     b.setAttribute('aria-pressed', l.on); b.innerHTML = `<i></i>${l.name}`;
-    b.onclick = () => { layerOn[l.id] = !layerOn[l.id]; b.setAttribute('aria-pressed', layerOn[l.id]); if (l.id === 'dist') document.getElementById('era').hidden = !layerOn.dist; dirty(); };
+    b.onclick = () => { layerOn[l.id] = !layerOn[l.id]; b.setAttribute('aria-pressed', layerOn[l.id]); if (l.id === 'dist') document.getElementById('eraFold').hidden = !layerOn.dist; dirty(); };
     layers.appendChild(b);
   }
   const leg = document.getElementById('legend');
   buildGateLegend = () => gateLegend(leg);
   for (const g of CATS) {
-    const sec = document.createElement('div'); sec.className = 'group';
-    const yr = g.group.match(/^\d{4}/);
-    sec.innerHTML = `<div class="gtitle"><b>${g.group}</b></div>`;
+    const fold = document.createElement('details'); fold.className = 'fold';
+    const nRoads = PATHS.roads.filter(r => g.items.some(c => c.id === r.cat)).length;
+    fold.innerHTML = `<summary><b>${g.group}</b><span>${g.items.length} 类 · ${nRoads} 条</span></summary>`;
+    const sec = document.createElement('div'); sec.className = 'group'; fold.appendChild(sec);
     for (const c of g.items) {
       const roads = PATHS.roads.filter(r => r.cat === c.id).sort((a, b) => a.n.localeCompare(b.n, 'zh'));
       const km = roads.reduce((t, r) => t + r.len, 0) / 1000;
@@ -900,7 +982,7 @@ function buildUI() {
       }
       sec.appendChild(btn); sec.appendChild(list);
     }
-    leg.appendChild(sec);
+    leg.appendChild(fold);
   }
   document.getElementById('reset').onclick = () => { selected.clear(); syncCats(); dirty(); };
   const tp = document.getElementById('togglePanel'), panel = document.getElementById('panel');
@@ -913,8 +995,8 @@ function buildUI() {
 function syncCats() {
   document.getElementById('resetWrap').hidden = selected.size === 0;
   for (const id in CAT) { const b = document.getElementById('cat-' + id); b.classList.toggle('on', selected.has(id)); b.classList.toggle('off', selected.size > 0 && !selected.has(id)); }
-  if (selected.size) history.replaceState(null, '', '#cat=' + [...selected].join(','));
-  else if (location.hash.startsWith('#cat=')) history.replaceState(null, '', location.pathname + location.search);
+  if (selected.size) setHash('cat=' + [...selected].join(','));
+  else if (location.hash.startsWith('#cat=')) setHash('');
 }
 
 // ---- district fill colours: one muted hue per district, stable across eras (江宁县→江宁区 share a hue)
@@ -927,8 +1009,14 @@ function distColor(name, a) {
 
 // ---- 区划沿革
 // #history or #e1995/#e2000/#e2002/#e2013 selects an era and zooms out to the whole city
+// share links: #road= #gate= #hub= #station= #cat=a,b #tour= #era=e2002 (old #e2002 / #history still work)
+function setHash(h) {   // replaceState does not fire hashchange, so no feedback loop
+  history.replaceState(null, '', h ? '#' + h : location.pathname + location.search);
+}
 function openFromHash() {
-  const h = decodeURIComponent(location.hash.slice(1)), m = h.match(/^e(\d{4})$/);
+  let h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith('era=')) h = h.slice(4);
+  const m = h.match(/^e(\d{4})$/);
   if (h === 'history' || m) {
     loadHist(() => { if (m) { const i = HIST.eras.findIndex(e => e.id === h); if (i >= 0) eraIdx = i; } renderEra(); fitAll(); });
     return;
@@ -940,6 +1028,18 @@ function openFromHash() {
   } else if (h.startsWith('road=')) {
     const r = PATHS.roads.find(x => x.n === h.slice(5));
     if (r) flyTo(r);
+  } else if (h.startsWith('gate=') && GATES) {
+    const gt = GATES.find(x => x.now === h.slice(5)) || (OUTER_GATES || []).find(x => x.now === h.slice(5));
+    if (gt) { if (gt.kind) setLayer('outer', true); flyToGate(gt); }
+  } else if (h.startsWith('hub=')) {
+    const hb = (D.hubs || []).find(x => x.n === h.slice(4));
+    if (hb) flyToHub(hb);
+  } else if (h.startsWith('station=')) {
+    const st = D.stations.find(x => x.n === h.slice(8));
+    if (st) flyToStation(st);
+  } else if (h.startsWith('tour=')) {
+    const t = TOURS.find(x => x.name === h.slice(5));
+    if (t) { runTour(t); setHash('tour=' + encodeURIComponent(t.name)); }
   }
 }
 let HIST = null, eraIdx = 3, histQueue = null;
@@ -947,17 +1047,18 @@ function loadHist(then) {
   if (HIST) return then && then();
   if (histQueue) { if (then) histQueue.push(then); return; }
   histQueue = then ? [then] : [];
-  fetch('data/history.json?v=' + DATA_V).then(r => r.json()).then(h => {
+  P_HIST.then(h => {
+    const shape = i => (typeof i === 'number' ? h.shapes[i] : i);   // geometry is shared across eras by index
     for (const e of h.eras) for (const u of e.units) {
-      const p = new Path2D(); u.paths.forEach(f => p.addPath(toPath(f))); u.path = p;
-      const q = new Path2D(); (u.fill || []).forEach(f => q.addPath(toPath(f, true))); u.fillPath = q;
+      const p = new Path2D(); u.paths.forEach(f => p.addPath(toPath(shape(f)))); u.path = p;
+      const q = new Path2D(); (u.fill || []).forEach(f => q.addPath(toPath(shape(f), true))); u.fillPath = q;
     }
     HIST = h; eraIdx = h.eras.length - 1;
     const box = document.getElementById('eraSteps');
     h.eras.forEach((e, i) => {
       const b = document.createElement('button'); b.className = 'era-step'; b.id = 'era-' + e.id;
       b.innerHTML = `<b>${e.span}</b><span>${e.title}</span>`;
-      b.onclick = () => { eraIdx = i; renderEra(); };
+      b.onclick = () => { eraIdx = i; renderEra(); setHash(i === h.eras.length - 1 ? '' : 'era=' + e.id); };
       box.appendChild(b);
     });
     renderEra();
@@ -1006,18 +1107,16 @@ function histLabels(place) {
 addEventListener('resize', resize);
 FONT_BODY = getComputedStyle(document.body).getPropertyValue('--f-body');
 resize();
-fetch('data/nanjing.json?v=' + DATA_V).then(r => r.json()).then(d => { D = d; build(); buildUI(); fitHome(); loadHist(); openFromHash();
-  fetch('data/gates.json?v=' + DATA_V).then(r => r.json()).then(g => {
-    GATES = g.gates; OUTER_GATES = g.outerGates || []; OUTER_LOOP = g.outerLoop || null; OUTER_LOOP_NOTE = g.outerLoopNote || '';
-    if (buildGateLegend) buildGateLegend();
-    const h = decodeURIComponent(location.hash.slice(1));
-    if (h.startsWith('gate=')) {
-      const target = h.slice(5);
-      const gt = GATES.find(x => x.now === target) || OUTER_GATES.find(x => x.now === target);
-      if (gt) { if (gt.kind) setLayer('outer', true); flyToGate(gt); }
-    }
-    dirty();
-  });
+const getJSON = u => fetch(u + '?v=' + DATA_V).then(r => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); });
+const P_HIST = getJSON('data/history.json');   // requested in parallel with the map data, used by loadHist()
+Promise.all([getJSON('data/nanjing.json'), getJSON('data/gates.json')]).then(([d, g]) => {
+  for (const rg of d.rings || []) if (rg.jiangbei) rg.paths = rg.jiangbei.concat(rg.paths);   // 绕城公路: 江北 pieces + 江南 section
+  D = d; build(); buildUI(); fitHome();
+  GATES = g.gates; OUTER_GATES = g.outerGates || []; OUTER_LOOP = g.outerLoop || null; OUTER_LOOP_NOTE = g.outerLoopNote || '';
+  if (buildGateLegend) buildGateLegend();
+  buildLayerKey(); buildDoubts();
+  loadHist(); openFromHash(); dirty();
+  addEventListener('hashchange', openFromHash);
 }).catch(err => {
   document.getElementById('hudTr').textContent = '地图数据加载失败：' + err.message;
 });

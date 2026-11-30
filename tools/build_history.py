@@ -137,4 +137,14 @@ eras = [
 for e in eras:
     e['units'] = mark(e['units'], e.pop('changed', []))
     print(e['span'], e['title'], len(e['units']), [(u['n'], u['kind']) for u in e['units']])
-json.dump({'eras': eras}, open(OUT, 'w'), ensure_ascii=False, separators=(',', ':'))
+# shared geometry table: the same outline/fill ring appears in several eras, store it once and reference by index
+shapes, idx = [], {}
+def ref(f):
+    k = tuple(f)
+    if k not in idx: idx[k] = len(shapes); shapes.append(f)
+    return idx[k]
+for e in eras:
+    for u in e['units']:
+        u['paths'] = [ref(f) for f in u['paths']]
+        u['fill'] = [ref(f) for f in u['fill']]
+json.dump({'shapes': shapes, 'eras': eras}, open(OUT, 'w'), ensure_ascii=False, separators=(',', ':'))
