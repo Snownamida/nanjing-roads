@@ -132,7 +132,7 @@ h1 { margin: 0; font: 700 22px/1.2 var(--f-display); letter-spacing: .04em; text
   <div class="era-title">区划年代</div>
   <div class="era-steps" id="eraSteps"></div>
   <p class="era-note" id="eraNote"></p>
-  <p class="era-src">选中某个年代后，黄色为该阶段发生调整的区县；虚线为县。下关、白下、大厂及其相邻区按史料所辖街道用今日街道边界拼合（近似）；2002 年前浦口区、江浦县边界取自 OpenHistoricalMap；其余按今日边界绘制，期间的小幅边界调整未体现。</p>
+  <p class="era-src">虚线为县。下关、白下、大厂及其相邻区按史料所辖街道用今日街道边界拼合（近似）；2002 年前浦口区、江浦县边界取自 OpenHistoricalMap；其余按今日边界绘制，期间的小幅边界调整未体现。</p>
 </section>
     <div id="legend"></div>
     <div class="group" id="resetWrap" hidden><button class="btn" id="reset">取消筛选，显示全部分类</button></div>
@@ -515,9 +515,9 @@ function distColor(name, a) {
 function openFromHash() {
   const h = location.hash.slice(1), m = h.match(/^e(\d{4})$/);
   if (h !== 'history' && !m) return;
-  loadHist(() => { if (m) { const i = HIST.eras.findIndex(e => e.id === h); if (i >= 0) eraIdx = i; } eraTouched = true; renderEra(); fitAll(); });
+  loadHist(() => { if (m) { const i = HIST.eras.findIndex(e => e.id === h); if (i >= 0) eraIdx = i; } renderEra(); fitAll(); });
 }
-let HIST = null, eraIdx = 3, eraTouched = false, histQueue = null;
+let HIST = null, eraIdx = 3, histQueue = null;
 function loadHist(then) {
   if (HIST) return then && then();
   if (histQueue) { if (then) histQueue.push(then); return; }
@@ -532,7 +532,7 @@ function loadHist(then) {
     h.eras.forEach((e, i) => {
       const b = document.createElement('button'); b.className = 'era-step'; b.id = 'era-' + e.id;
       b.innerHTML = `<b>${e.span}</b><span>${e.title}</span>`;
-      b.onclick = () => { eraIdx = i; eraTouched = true; renderEra(); };
+      b.onclick = () => { eraIdx = i; renderEra(); };
       box.appendChild(b);
     });
     renderEra();
@@ -553,12 +553,12 @@ function fitAll() {
 }
 function drawHist(T, px) {
   T();
-  const units = HIST.eras[eraIdx].units, hl = u => eraTouched && u.changed;
-  if (layerOn.fill) for (const u of units) { ctx.fillStyle = distColor(u.n, hl(u) ? 0.26 : 0.14); ctx.fill(u.fillPath); }
+  const units = HIST.eras[eraIdx].units;
+  if (layerOn.fill) for (const u of units) { ctx.fillStyle = distColor(u.n, 0.14); ctx.fill(u.fillPath); }
   for (const u of units) {
     ctx.setLineDash(u.kind === '县' ? [px(7), px(5)] : []);
-    ctx.strokeStyle = hl(u) ? '#ffcf4d' : 'rgba(110, 190, 205, 0.75)';
-    ctx.lineWidth = px(hl(u) ? 2.4 : 1.2);
+    ctx.strokeStyle = 'rgba(110, 190, 205, 0.75)';
+    ctx.lineWidth = px(1.2);
     ctx.stroke(u.path);
   }
   ctx.setLineDash([]);
@@ -566,16 +566,15 @@ function drawHist(T, px) {
 function histLabels(place) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const f = FONT_BODY;
-  const hl = u => eraTouched && u.changed;
-  const units = [...HIST.eras[eraIdx].units].sort((a, b) => hl(b) - hl(a));
+  const units = HIST.eras[eraIdx].units;
   for (const u of units) {
     const x = u.label[0] * view.s + view.x, y = u.label[1] * view.s + view.y;
-    ctx.font = `${hl(u) ? 700 : 600} ${hl(u) ? 14 : 12}px ${f}`;
+    ctx.font = `600 12px ${f}`;
     const t = u.n + (u.approx ? '≈' : '');
     const w = ctx.measureText(t).width;
     if (!place(x, y, w, 16)) continue;
     ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(t, x, y);
-    ctx.fillStyle = hl(u) ? '#ffcf4d' : 'rgba(150, 215, 228, 0.85)'; ctx.fillText(t, x, y);
+    ctx.fillStyle = 'rgba(150, 215, 228, 0.85)'; ctx.fillText(t, x, y);
   }
 }
 
