@@ -134,7 +134,7 @@ h1 { margin: 0; font: 700 22px/1.2 var(--f-display); letter-spacing: .04em; text
   <div class="era-title">区划年代</div>
   <div class="era-steps" id="eraSteps"></div>
   <p class="era-note" id="eraNote"></p>
-  <p class="era-src">虚线为县。下关、白下、大厂及其相邻区按史料所辖街道用今日街道边界拼合（近似）；2002 年前浦口区、江浦县边界取自 OpenHistoricalMap；其余按今日边界绘制，期间的小幅边界调整未体现。</p>
+  <p class="era-src">虚线为县。下关、白下、大厂及其相邻区按史料所辖街道用今日街道边界拼合（近似）；2002 年前浦口区、江浦县边界取自 OpenHistoricalMap；其余按今日边界绘制，未体现 2002 年建邺区南扩至河西等区界调整。</p>
 </section>
     <div id="legend"></div>
     <div class="group" id="resetWrap" hidden><button class="btn" id="reset">取消筛选，显示全部分类</button></div>
@@ -152,7 +152,7 @@ h1 { margin: 0; font: 700 22px/1.2 var(--f-display); letter-spacing: .04em; text
 <script>
 const CATS = [
   { group: '民国城北、城中 · 1930 年定名体系', items: [
-    { id: 'prov', name: '城北 · 省名', c: '#ff5fd2', rule: '1930 年国民政府通过《首都干路定名图》，城北道路多以省名命名，含察哈尔、热河、西康等已撤销的民国省份。这里收城北所有以省名命名的路：云南北路、热河南路是后来延伸出的派生名，四川路名字沿用但位置与定名图不同，建宁路当年叫绥远路，悬停可看各条注记。' },
+    { id: 'prov', name: '城北 · 省名', c: '#ff5fd2', rule: '1930 年国民政府通过《首都干路定名图》，城北道路多以省名命名，含察哈尔、热河、西康等已撤销的民国省份。这里收城北所有以省名命名的路：云南北路、热河南路是后来延伸出的派生名，四川路名字沿用但位置与定名图不同，建宁路今名非省名但西段原名绥远路，悬停可看各条注记。' },
     { id: 'city', name: '城中 · 城市名', c: '#ffb000', rule: '城中道路以国内大城市命名：上海、天津、广州、汉口、青岛、北平（今北京西路）。汉中路主流说法取自陕西汉中。汉口西路是派生名，北京东路是 1959 年配对改名的。' },
     { id: 'anc',  name: '城南 · 南京古称', c: '#b388ff', rule: '城南一部分道路以南京古称命名：建康、建邺、白下、秣陵、集庆、昇州。定名图上的金陵、长干、石城等路当年没有建成。' },
     { id: 'south', name: '城南 · 其他定名', c: '#c9a36b', rule: '同一张图上城南的其他干路，名字不是古称：中华、洪武、太平、莫愁、丰富、石鼓、淮海、长乐。所以“城南一律用古称”的说法不准确。' },
@@ -173,7 +173,7 @@ const CATS = [
   { group: '城中偏东 · 国子监到总统府', items: [
     { id: 'gzj', name: '明国子监', c: '#6ee7c8', rule: '明洪武十五年（1382 年）国子学改为国子监，监前大街取监生“成贤”之意为成贤街，周围立有牌坊，俗称四牌楼。' },
     { id: 'fu', name: '王府 · 督署 · 总统府', c: '#d58cff', rule: '从明初汉王府、清两江总督署（箭道、照壁），到太平天国天王府和民国国民政府，这一片一直是城中的政治中心，路名取自府署附属设施或府前旧街名。梅园新村是 1930 年代的民国新村。' },
-    { id: 'bridge', name: '桥名', c: '#c6f36b', rule: '杨吴城濠（明代作皇城西侧护城河）和珍珠河上的桥，桥名后来成了街名：珍珠桥取河名，文昌桥、佛心桥取自信仰，玄津桥正对西安门，逸仙桥是 1929 年纪念孙中山所建。' },
+    { id: 'bridge', name: '桥名', c: '#c6f36b', rule: '杨吴城濠（明代作皇城西侧护城河）、珍珠河及明故宫北侧水道上的桥，桥名后来成了街名：珍珠桥取河名，文昌桥、佛心桥（明故宫北，通往香林寺）取自信仰，玄津桥正对西安门，逸仙桥是 1929 年纪念孙中山所建。' },
     { id: 'drill', name: '小营 · 演武', c: '#c8a27a', dash: true, rule: '明代在宫城西北、太平门内设小教场，俗呼“小营”，原是六朝乐游苑故地；清代这里有演武厅，也是武举考场。' },
     { id: 'scenic', name: '山水古迹', c: '#7fb6a5', rule: '明故宫东北一带取自更古老的山水与古迹：东吴青溪、王安石的半山园、钟山西延的九华山和富贵山，以及香林寺。' },
     { id: 'lane', name: '城中老街巷', c: '#f2a7c3', dash: true, rule: '天王府、两江督署周边的明清街巷，名字记录了碑亭、作坊、菜园、孝行和科举考生寓所。' },
@@ -391,7 +391,7 @@ function drawGrid() {
 }
 
 // bump when data/*.json changes, so browsers and GitHub Pages' 10-minute cache don't pair new code with old data
-const DATA_V = 8;
+const DATA_V = 9;
 let mouse = null;
 let FONT_BODY = '';  // resolved once; reading computed style every frame slowed zooming
 function hud() {
