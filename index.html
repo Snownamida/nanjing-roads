@@ -323,7 +323,7 @@ function draw() {
   const place = (x, y, w, h) => { const b = [x - w / 2 - 3, y - h / 2 - 2, x + w / 2 + 3, y + h / 2 + 2]; if (b[0] < 0 || b[1] < 0 || b[2] > W || b[3] > H) return false; for (const o of boxes) if (b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) return false; boxes.push(b); return true; };
   if (layerOn.dist && HIST) histLabels(place);
   else if (layerOn.dist) {
-    ctx.font = '600 13px ' + getComputedStyle(document.body).getPropertyValue('--f-body');
+    ctx.font = '600 13px ' + FONT_BODY;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const d of PATHS.dist) {
       const x = d.label[0] * s + view.x, y = d.label[1] * s + view.y, t = d.name.split('').join(' ');
@@ -332,7 +332,7 @@ function draw() {
     }
   }
   if (layerOn.roads && layerOn.labels && s > 0.07) {
-    ctx.font = '600 12px ' + getComputedStyle(document.body).getPropertyValue('--f-body');
+    ctx.font = '600 12px ' + FONT_BODY;
     for (const r of PATHS.roads) {
       if (!catLit(r.cat) && r !== hoverRoad) continue;
       const f = r.longest, mid = Math.floor(f.length / 4) * 2;
@@ -345,7 +345,7 @@ function draw() {
     }
   }
   if (layerOn.metro && layerOn.stations && s > 0.12) {
-    ctx.font = '400 11px ' + getComputedStyle(document.body).getPropertyValue('--f-body');
+    ctx.font = '400 11px ' + FONT_BODY;
     ctx.textAlign = 'left';
     for (const st of D.stations) {
       const x = st.p[0] * s + view.x + 6, y = st.p[1] * s + view.y;
@@ -369,7 +369,10 @@ function drawGrid() {
   for (let y = y0; y <= y1; y += step) { const Y = Math.round(y * view.s + view.y) + .5; ctx.strokeStyle = (Math.round(y / step) * step) % 5000 === 0 ? 'rgba(40,90,105,.28)' : 'rgba(40,90,105,.12)'; ctx.beginPath(); ctx.moveTo(0, Y); ctx.lineTo(W, Y); ctx.stroke(); }
 }
 
+// bump when data/*.json changes, so browsers and GitHub Pages' 10-minute cache don't pair new code with old data
+const DATA_V = 3;
 let mouse = null;
+let FONT_BODY = '';  // resolved once; reading computed style every frame slowed zooming
 function hud() {
   const nice = [100, 200, 500, 1000, 2000, 5000, 10000];
   const m = nice.find(v => v * view.s >= 70) || 10000;
@@ -386,7 +389,20 @@ function zoomAt(f, cx, cy) {
   const ns = Math.min(2, Math.max(0.006, view.s * f)); f = ns / view.s;
   view.x = cx - (cx - view.x) * f; view.y = cy - (cy - view.y) * f; view.s = ns; dirty();
 }
-cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+// Trackpad: pinch arrives as wheel+ctrlKey (Chrome/Firefox) or gesture events (Safari) -> zoom, following the fingers;
+// two-finger swipe arrives as plain pixel wheel deltas -> pan. A notched mouse wheel (large integer steps) zooms.
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? H : 1, dx = e.deltaX * k, dy = e.deltaY * k;
+  if (e.ctrlKey) { zoomAt(Math.exp(-dy * 0.01), e.clientX, e.clientY); return; }
+  const mouseWheel = e.deltaMode !== 0 || (dx === 0 && Number.isInteger(dy) && Math.abs(dy) >= 50);
+  if (mouseWheel) zoomAt(Math.exp(-dy * 0.002), e.clientX, e.clientY);
+  else { view.x -= dx; view.y -= dy; dirty(); }
+}, { passive: false });
+let gScale = 1;
+cv.addEventListener('gesturestart', e => { e.preventDefault(); gScale = 1; });
+cv.addEventListener('gesturechange', e => { e.preventDefault(); zoomAt(e.scale / gScale, e.clientX, e.clientY); gScale = e.scale; });
+cv.addEventListener('gestureend', e => e.preventDefault());
 const ptrs = new Map(); let pinch = null, moved = 0;
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; cv.classList.add('drag'); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
 cv.addEventListener('pointermove', e => {
@@ -506,10 +522,10 @@ function loadHist(then) {
   if (HIST) return then && then();
   if (histQueue) { if (then) histQueue.push(then); return; }
   histQueue = then ? [then] : [];
-  fetch('data/history.json').then(r => r.json()).then(h => {
+  fetch('data/history.json?v=' + DATA_V).then(r => r.json()).then(h => {
     for (const e of h.eras) for (const u of e.units) {
       const p = new Path2D(); u.paths.forEach(f => p.addPath(toPath(f))); u.path = p;
-      const q = new Path2D(); u.fill.forEach(f => q.addPath(toPath(f, true))); u.fillPath = q;
+      const q = new Path2D(); (u.fill || []).forEach(f => q.addPath(toPath(f, true))); u.fillPath = q;
     }
     HIST = h; eraIdx = h.eras.length - 1;
     const box = document.getElementById('eraSteps');
@@ -549,7 +565,7 @@ function drawHist(T, px) {
 }
 function histLabels(place) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const f = getComputedStyle(document.body).getPropertyValue('--f-body');
+  const f = FONT_BODY;
   const hl = u => eraTouched && u.changed;
   const units = [...HIST.eras[eraIdx].units].sort((a, b) => hl(b) - hl(a));
   for (const u of units) {
@@ -564,8 +580,9 @@ function histLabels(place) {
 }
 
 addEventListener('resize', resize);
+FONT_BODY = getComputedStyle(document.body).getPropertyValue('--f-body');
 resize();
-fetch('data/nanjing.json').then(r => r.json()).then(d => { D = d; build(); buildUI(); fitHome(); loadHist(); openFromHash(); }).catch(err => {
+fetch('data/nanjing.json?v=' + DATA_V).then(r => r.json()).then(d => { D = d; build(); buildUI(); fitHome(); loadHist(); openFromHash(); }).catch(err => {
   document.getElementById('hudTr').textContent = '地图数据加载失败：' + err.message;
 });
 </script>
