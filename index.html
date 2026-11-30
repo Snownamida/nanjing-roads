@@ -488,7 +488,7 @@ function drawGrid() {
 }
 
 // bump when data/*.json changes, so browsers and GitHub Pages' 10-minute cache don't pair new code with old data
-const DATA_V = 15;
+const DATA_V = 16;
 let mouse = null;
 let FONT_BODY = '';  // resolved once; reading computed style every frame slowed zooming
 function hud() {
@@ -592,7 +592,7 @@ const GATE_STATUS = {
   gone:     { name: '已拆，仅存地名', fill: null, stroke: '#7d949b' },
 };
 const GATE_ERA = { ming: '明初京城十三门', late: '清末民国增辟', prc: '1949 年后新辟' };
-let GATES = null, OUTER_GATES = null, hoverGate = null;
+let GATES = null, OUTER_GATES = null, OUTER_LOOP = null, OUTER_LOOP_NOTE = '', hoverGate = null;
 function drawHubs(place) {
   for (const h of D.hubs) {
     const x = h.p[0] * view.s + view.x, y = h.p[1] * view.s + view.y;
@@ -621,7 +621,17 @@ function hitHub(sx, sy) {
   return best;
 }
 function gateXY(g) { const [x, y] = ll2w(g.pos[1], g.pos[0]); return [x * view.s + view.x, y * view.s + view.y]; }
+function outerLoopXY() {   // screen points of the 外十八门 in loop order (schematic line)
+  if (!OUTER_LOOP || !OUTER_GATES) return [];
+  const by = Object.fromEntries(OUTER_GATES.map(g => [g.now, g]));
+  return OUTER_LOOP.map(n => by[n]).filter(g => g && g.pos).map(gateXY);
+}
 function drawOuterGates() {
+  const loop = outerLoopXY();
+  if (loop.length > 2) {
+    ctx.beginPath(); loop.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.setLineDash([6, 5]); ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(77, 208, 225, 0.55)'; ctx.stroke(); ctx.setLineDash([]);
+  }
   const r = view.s > 0.05 ? 4.5 : 3;
   for (const g of OUTER_GATES) {
     if (!g.pos) continue;
@@ -738,6 +748,30 @@ function lineBadge(m) {
   return `<span style="display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:2px;background:${m.colour};color:#000;font-weight:700;font-size:11px">${label}</span>`;
 }
 
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+function nearFlat(f, wx, wy, tol) { for (let i = 2; i < f.length; i += 2) if (segDist(wx, wy, f[i - 2], f[i - 1], f[i], f[i + 1]) < tol) return true; return false; }
+function inWorldPath(path, wx, wy) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); const r = ctx.isPointInPath(path, wx, wy); ctx.restore(); return r; }
+// background features: outer-wall loop, runway, peaks, hills, water — only when nothing more specific is under the pointer
+function hitBackground(sx, sy) {
+  const wx = (sx - view.x) / view.s, wy = (sy - view.y) / view.s, tol = 6 / view.s;
+  if (layerOn.outer && OUTER_LOOP_NOTE) { const L = outerLoopXY(); for (let i = 1; i < L.length; i++) if (segDist(sx, sy, L[i - 1][0], L[i - 1][1], L[i][0], L[i][1]) < 6) return { kind: '明外郭', n: '外郭十八门（示意连线）', note: OUTER_LOOP_NOTE, c: '#4dd0e1' }; }
+  const T = D.terrain || {};
+  if (layerOn.terrain) {
+    for (const r of T.runway || []) if (nearFlat(r, wx, wy, tol + 30)) return { kind: '跑道', n: '大校场机场主跑道', note: T.runwayNote || '', c: '#ffc450' };
+    for (const pk of T.peaks || []) if (pk.p && Math.hypot(pk.p[0] * view.s + view.x - sx, pk.p[1] * view.s + view.y - sy) < 10) return { kind: '山', n: pk.n, note: T.hillNotes?.[pk.n] || '', c: '#48a870' };
+  }
+  if (layerOn.water) {   // before hills: the 钟山风景名胜区 outline also encloses 玄武湖
+    const notes = D.waterNotes || {};
+    for (const w of PATHS.waterLines) if (nearFlat(w.p, wx, wy, tol)) return { kind: '水系', n: w.n, note: notes[w.n] || '', c: '#38a8e0' };
+    for (const w of PATHS.waterPolys) if (inWorldPath(w.path, wx, wy)) return { kind: '水系', n: w.n, note: notes[w.n] || '', c: '#38a8e0' };
+  }
+  if (layerOn.terrain) for (const h of PATHS.hills) if (inWorldPath(h.path, wx, wy)) return { kind: '山', n: h.n, note: T.hillNotes?.[h.n] || '', c: '#48a870' };
+  return null;
+}
+
 function pick(x, y) {
   const g = hitGate(x, y);
   if (g) { hoverRoad = null; hoverGate = g; const col = g.kind ? (g.kind === 'checkpoint' ? '#ffcf6b' : '#4dd0e1') : GATE_STATUS[g.status].stroke; tip.style.setProperty('--tc', col); tip.innerHTML = gateCard(g); placeTip(x, y); return; }
@@ -747,6 +781,7 @@ function pick(x, y) {
   if (st) { hoverRoad = null; hoverGate = null; const ls = stationLines().get(st.n) || []; tip.style.setProperty('--tc', ls[0]?.colour || '#dfe9ec'); tip.innerHTML = `<div class="tc">地铁站${ls.length > 1 ? ' · 换乘' : ''}</div><div class="tn">${st.n}</div><div>${ls.map(lineBadge).join('')}</div>`; placeTip(x, y); return; }
   const road = hit(x, y);
   if (!road) { const rg = hitRing(x, y); if (rg) { hoverRoad = null; hoverGate = null; tip.style.setProperty('--tc', rg.c); tip.innerHTML = `<div class="tc">城市环线</div><div class="tn">${rg.name}</div><div class="tr2">${rg.note}</div>`; placeTip(x, y); return; } }
+  if (!road) { const bg = hitBackground(x, y); if (bg) { hoverRoad = null; hoverGate = null; tip.style.setProperty('--tc', bg.c); tip.innerHTML = `<div class="tc">${bg.kind}</div><div class="tn">${bg.n}</div>${bg.note ? `<div class="tr2">${bg.note}</div>` : ''}`; placeTip(x, y); return; } }
   hoverGate = null; setHover(road, x, y);
 }
 function flyToGate(g) {
@@ -973,7 +1008,7 @@ FONT_BODY = getComputedStyle(document.body).getPropertyValue('--f-body');
 resize();
 fetch('data/nanjing.json?v=' + DATA_V).then(r => r.json()).then(d => { D = d; build(); buildUI(); fitHome(); loadHist(); openFromHash();
   fetch('data/gates.json?v=' + DATA_V).then(r => r.json()).then(g => {
-    GATES = g.gates; OUTER_GATES = g.outerGates || [];
+    GATES = g.gates; OUTER_GATES = g.outerGates || []; OUTER_LOOP = g.outerLoop || null; OUTER_LOOP_NOTE = g.outerLoopNote || '';
     if (buildGateLegend) buildGateLegend();
     const h = decodeURIComponent(location.hash.slice(1));
     if (h.startsWith('gate=')) {
