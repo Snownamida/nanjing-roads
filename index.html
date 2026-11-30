@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>南京路名图谱</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="按命名来源给南京道路分组着色：民国省名、城市名、古称，河西江河与名山，城门、明故宫与老城南坊巷。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: full-bleed canvas map; floating HUD panel on the left (bottom sheet on phones); readouts pinned to corners. */
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --panel: rgba(6, 12, 16, 0.86);
+  --line: #16323c;
+  --fg: #d7e6ea;
+  --dim: #6d8790;
+  --accent: #4ff3ff;
+  --f-display: "Space Grotesk", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --f-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+}
+html, body { height: 100%; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); overflow: hidden; }
+#map { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#map.drag { cursor: grabbing; }
+
+.panel {
+  position: fixed; z-index: 5;
+  top: calc(env(safe-area-inset-top, 0px) + 16px);
+  left: max(16px, env(safe-area-inset-left, 0px));
+  width: 340px; max-height: calc(100% - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--line);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+}
+.panel::before { content: ""; position: absolute; left: 0; top: 0; width: 48px; height: 2px; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+.head { padding: 16px 18px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 4px; }
+.eyebrow { font: 600 10px/1 var(--f-mono); letter-spacing: .18em; color: var(--accent); text-transform: uppercase; }
+h1 { margin: 0; font: 700 22px/1.2 var(--f-display); letter-spacing: .04em; text-wrap: balance; }
+.sub { margin: 0; font-size: 12px; line-height: 1.6; color: var(--dim); }
+.toggle-panel { display: none; }
+
+.scroll { overflow-y: auto; padding: 4px 0 8px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.layers { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.chip { font: 500 12px/1 var(--f-body); color: var(--dim); background: transparent; border: 1px solid var(--line); padding: 6px 9px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.chip[aria-pressed="true"] { color: var(--fg); border-color: #2c5866; background: rgba(79, 243, 255, .06); }
+.chip:focus-visible, .cat:focus-visible, .rn:focus-visible, .btn:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.chip i { width: 8px; height: 8px; border: 1px solid currentColor; }
+.chip[aria-pressed="true"] i { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 6px var(--accent); }
+
+.group { padding: 12px 18px 4px; }
+.gtitle { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 600 10px/1.4 var(--f-mono); letter-spacing: .14em; color: var(--dim); text-transform: uppercase; margin-bottom: 6px; }
+.gtitle b { font-weight: 600; color: #8fb3bd; letter-spacing: .06em; text-transform: none; font-family: var(--f-body); font-size: 12px; }
+.cat { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 10px; align-items: center; width: 100%; text-align: left; background: transparent; border: 0; border-left: 2px solid transparent; color: var(--fg); padding: 7px 6px 7px 8px; cursor: pointer; font: inherit; }
+.cat:hover { background: rgba(255,255,255,.03); }
+.cat.on { border-left-color: var(--c); background: linear-gradient(90deg, color-mix(in srgb, var(--c) 14%, transparent), transparent); }
+.cat.off { opacity: .38; }
+.sw { width: 22px; height: 3px; background: var(--c); box-shadow: 0 0 8px var(--c); }
+.sw.dash { background: repeating-linear-gradient(90deg, var(--c) 0 5px, transparent 5px 8px); }
+.cname { font-size: 13px; font-weight: 600; min-width: 0; }
+.cnt { font: 400 11px/1 var(--f-mono); color: var(--dim); font-variant-numeric: tabular-nums; }
+.crule { grid-column: 2 / 4; font-size: 11.5px; line-height: 1.55; color: var(--dim); }
+.badge { font: 600 9px/1 var(--f-mono); letter-spacing: .08em; color: #ffcf6b; border: 1px solid #5a4a22; padding: 2px 4px; margin-left: 6px; vertical-align: 2px; }
+.roads { grid-column: 1 / 4; display: none; flex-wrap: wrap; gap: 4px; padding: 6px 0 2px 32px; }
+.cat.on + .roads { display: flex; }
+.rn { font: 400 11px/1 var(--f-body); color: var(--fg); background: rgba(255,255,255,.04); border: 1px solid var(--line); padding: 4px 6px; cursor: pointer; }
+.rn:hover { border-color: var(--c); color: #fff; }
+
+.foot { padding: 10px 18px 14px; border-top: 1px solid var(--line); font-size: 11px; line-height: 1.6; color: var(--dim); }
+.foot a { color: #8fb3bd; }
+.btn { font: 600 11px/1 var(--f-mono); letter-spacing: .08em; color: var(--accent); background: transparent; border: 1px solid #1f4a55; padding: 6px 8px; cursor: pointer; }
+
+.hud { position: fixed; z-index: 4; font: 400 11px/1.5 var(--f-mono); color: var(--dim); font-variant-numeric: tabular-nums; pointer-events: none; }
+.hud.br { right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); text-align: right; }
+.hud.tr { right: max(16px, env(safe-area-inset-right, 0px)); top: calc(env(safe-area-inset-top, 0px) + 16px); text-align: right; }
+.scalebar { display: inline-block; height: 6px; border: 1px solid var(--dim); border-top: 0; margin-top: 4px; }
+.zoombtns { position: fixed; z-index: 4; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(env(safe-area-inset-top, 0px) + 74px); display: grid; gap: 4px; }
+.zoombtns .btn { width: 32px; height: 32px; font-size: 16px; background: var(--panel); }
+
+#tip { position: fixed; z-index: 6; pointer-events: none; max-width: 300px; background: rgba(4,8,10,.94); border: 1px solid var(--tc, var(--line)); box-shadow: 0 0 18px color-mix(in srgb, var(--tc, #000) 35%, transparent); padding: 10px 12px; font-size: 12px; line-height: 1.55; }
+#tip .tn { font: 700 15px/1.3 var(--f-display); color: #fff; }
+#tip .tc { font: 600 10px/1.6 var(--f-mono); letter-spacing: .1em; color: var(--tc); }
+#tip .tr2 { color: var(--dim); margin-top: 4px; }
+
+@media (max-width: 720px) {
+  .panel { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); left: max(10px, env(safe-area-inset-left, 0px)); right: max(10px, env(safe-area-inset-right, 0px)); width: auto; max-height: 56%; }
+  .panel.collapsed .scroll, .panel.collapsed .foot, .panel.collapsed .sub { display: none; }
+  .head { grid-template-columns: 1fr auto; align-items: center; }
+  .head > * { grid-column: 1; }
+  .toggle-panel { display: inline-block; grid-column: 2; grid-row: 1 / 3; }
+  h1 { font-size: 18px; }
+  .hud.br { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 16px); right: max(16px, env(safe-area-inset-right, 0px)); }
+  .hud.tr { display: none; }
+  .zoombtns { top: calc(env(safe-area-inset-top, 0px) + 70px); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+
+<canvas id="map" aria-label="南京路网地图，可拖动和缩放"></canvas>
+
+<aside class="panel" id="panel">
+  <div class="head">
+    <span class="eyebrow">Nanjing · Road Name Atlas</span>
+    <h1>南京路名图谱</h1>
+    <p class="sub">按命名来源给道路分组着色。点击分类可单独高亮，再点路名可定位。</p>
+    <button class="btn toggle-panel" id="togglePanel" aria-expanded="true">收起</button>
+  </div>
+  <div class="scroll">
+    <div class="layers" id="layers"></div>
+    <div id="legend"></div>
+    <div class="group"><button class="btn" id="reset">显示全部分类</button></div>
+  </div>
+  <div class="foot">
+    底图数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 贡献者（ODbL），取于 2026-11-30。分类依据：<a href="https://zh.wikipedia.org/zh-cn/%E9%A6%96%E9%83%BD%E8%A8%88%E7%95%AB" target="_blank" rel="noopener">首都计划</a>、<a href="http://www.ourjiangsu.com/a/20190717/1563452183600.shtml" target="_blank" rel="noopener">我苏网</a>、<a href="https://www.njcitywall.com/Article/xinxizhongxin/meitiguanzhu/2021/0430/1196.html" target="_blank" rel="noopener">南京城墙网</a>、<a href="https://www.nanjing.gov.cn/xxgkn/szgfxwj/202311/t20231115_4098482.html" target="_blank" rel="noopener">南京市命名管理办法</a>。
+  </div>
+</aside>
+
+<div class="hud tr" id="hudTr"></div>
+<div class="zoombtns"><button class="btn" id="zin" aria-label="放大">+</button><button class="btn" id="zout" aria-label="缩小">−</button><button class="btn" id="zhome" aria-label="回到全城" style="font-size:11px">⌂</button></div>
+<div class="hud br" id="hudBr"></div>
+<div id="tip" hidden></div>
+
+<script>
+const CATS = [
+  { group: '1930 首都干路定名', items: [
+    { id: 'prov', name: '城北 · 省名', c: '#ff5fd2', rule: '城北道路以全国省名命名，含察哈尔、热河、西康等已撤销的民国省份。' },
+    { id: 'city', name: '城中 · 城市名', c: '#ffb000', rule: '城中道路以国内大城市命名。汉中路主流说法取自陕西汉中；南昌、扬州、苏州、镇江等路属同一体系，是否在 1930 年名单内未逐条核实。' },
+    { id: 'anc',  name: '城南 · 南京古称', c: '#b388ff', rule: '城南道路以南京古称命名：白下、建康、建邺、秣陵、集庆。' },
+    { id: 'memo', name: '纪念与机关', c: '#ff3b3b', rule: '中山路原为 1929 年迎接孙中山灵榇修的迎榇大道；中山南路原为中正路；长江路原为国府路；黄埔路以机关命名。' },
+  ]},
+  { group: '河西新城 · 横水纵山', items: [
+    { id: 'river', name: '东西向 · 江河', c: '#2f7bff', rule: '东西向道路以国内江河命名，多用“街”。北部江东一带的汉江路、湘江路、漓江路等同样取江河名。' },
+    { id: 'mtn',   name: '南北向 · 名山', c: '#39e58c', rule: '南北向道路以国内名山命名：庐山、黄山、嵩山、恒山、泰山、燕山等。' },
+  ]},
+  { group: '城门与明代遗存', items: [
+    { id: 'gate', name: '城门', c: '#00e5ff', rule: '以明代京城、外郭城门及民国新辟城门命名。汉中门是例外：先有 1932 年的汉中路，后开城门借了路名。' },
+    { id: 'ming', name: '明故宫 · 孝陵', c: '#ffe14d', rule: '明故宫与明孝陵相关地名沿用至今，如御道街、北安门街；孝陵卫因明孝陵卫戍部队驻扎得名。' },
+  ]},
+  { group: '老城南', items: [
+    { id: 'old', name: '明清坊巷', c: '#ff8a5c', dash: true, pending: true, rule: '多指手工业、市集或官署，如弓箭坊、绫庄巷、箍桶巷、钞库街、户部街。各名来历未逐条核实。' },
+  ]},
+];
+const CAT = Object.fromEntries(CATS.flatMap(g => g.items).map(c => [c.id, c]));
+const LAYERS = [
+  { id: 'roads', name: '路网', on: true },
+  { id: 'metro', name: '地铁', on: true },
+  { id: 'wall', name: '明城墙', on: true },
+  { id: 'dist', name: '区划', on: true },
+  { id: 'labels', name: '路名标注', on: true },
+  { id: 'stations', name: '站名', on: false },
+];
+const layerOn = Object.fromEntries(LAYERS.map(l => [l.id, l.on]));
+const selected = new Set();      // empty = all categories lit
+let hoverRoad = null, flashRoad = null;
+
+const cv = document.getElementById('map'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+const view = { s: 0.05, x: 0, y: 0 };   // screen = world*s + (x,y)
+let D = null, PATHS = null;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  dirty();
+}
+function fitHome() {
+  // main city: lon 118.68–118.90, lat 31.95–32.13 in world meters
+  const [x0, y0] = ll2w(118.685, 32.135), [x1, y1] = ll2w(118.90, 31.955);
+  const mobile = W <= 720, padL = W >= 1000 ? 380 : 16, padB = mobile ? H * 0.2 : 24;
+  const s = Math.max(0.006, Math.min((W - padL - 24) / (x1 - x0), (H - padB - 40) / (y1 - y0)));
+  view.s = s; view.x = padL + ((W - padL - 24) - (x1 - x0) * s) / 2 - x0 * s; view.y = 24 + ((H - padB - 40) - (y1 - y0) * s) / 2 - y0 * s;
+  dirty();
+}
+function ll2w(lon, lat) { return [(lon - D.origin[0]) * D.k[0], -(lat - D.origin[1]) * D.k[1]]; }
+function w2ll(x, y) { return [D.origin[0] + x / D.k[0], D.origin[1] - y / D.k[1]]; }
+
+function toPath(flat, close) {
+  const p = new Path2D(); p.moveTo(flat[0], flat[1]);
+  for (let i = 2; i < flat.length; i += 2) p.lineTo(flat[i], flat[i + 1]);
+  if (close) p.closePath();
+  return p;
+}
+function build() {
+  const merge = arr => { const p = new Path2D(); arr.forEach(f => p.addPath(toPath(f))); return p; };
+  PATHS = {
+    base: { major: merge(D.base.major), mid: merge(D.base.mid), minor: merge(D.base.minor) },
+    wall: merge(D.wall),
+    dist: D.districts.map(d => { const p = new Path2D(); d.rings.forEach(r => p.addPath(toPath(r, true))); return { ...d, path: p }; }),
+    metro: D.metro.filter(m => m.paths.length).map(m => ({ ...m, path: merge(m.paths) })),
+    roads: [],
+  };
+  for (const [cid, list] of Object.entries(D.cats)) for (const r of list) {
+    let bb = [1e9, 1e9, -1e9, -1e9], longest = null, ll = -1;
+    for (const f of r.paths) {
+      let len = 0;
+      for (let i = 0; i < f.length; i += 2) {
+        bb[0] = Math.min(bb[0], f[i]); bb[1] = Math.min(bb[1], f[i + 1]); bb[2] = Math.max(bb[2], f[i]); bb[3] = Math.max(bb[3], f[i + 1]);
+        if (i) len += Math.hypot(f[i] - f[i - 2], f[i + 1] - f[i - 1]);
+      }
+      if (len > ll) { ll = len; longest = f; }
+    }
+    let tot = 0; for (const f of r.paths) for (let i = 2; i < f.length; i += 2) tot += Math.hypot(f[i] - f[i - 2], f[i + 1] - f[i - 1]);
+    PATHS.roads.push({ cat: cid, n: r.n, flats: r.paths, path: merge(r.paths), bb, longest, len: tot });
+  }
+  PATHS.roads.sort((a, b) => b.len - a.len);
+}
+
+let pending = false;
+function dirty() { if (!pending) { pending = true; requestAnimationFrame(draw); } }
+
+function catLit(cid) { return selected.size === 0 || selected.has(cid); }
+
+function draw() {
+  pending = false;
+  if (!D) return;
+  const s = view.s;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  drawGrid();
+  const T = () => ctx.setTransform(DPR * s, 0, 0, DPR * s, DPR * view.x, DPR * view.y);
+  const px = v => v / s;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+
+  // districts
+  if (layerOn.dist) {
+    T();
+    ctx.setLineDash([px(6), px(5)]);
+    ctx.strokeStyle = 'rgba(64, 150, 170, 0.55)'; ctx.lineWidth = px(1);
+    for (const d of PATHS.dist) { ctx.fillStyle = 'rgba(40, 110, 130, 0.035)'; ctx.fill(d.path, 'evenodd'); ctx.stroke(d.path); }
+    ctx.setLineDash([]);
+  }
+  // base roads
+  if (layerOn.roads) {
+    T();
+    const zf = Math.min(1, Math.max(0, (s - 0.03) / 0.12));
+    ctx.strokeStyle = `rgba(70, 120, 135, ${0.10 + 0.25 * zf})`; ctx.lineWidth = px(0.6);
+    if (s > 0.04) ctx.stroke(PATHS.base.minor);
+    ctx.strokeStyle = 'rgba(80, 140, 158, 0.42)'; ctx.lineWidth = px(0.8);
+    ctx.stroke(PATHS.base.mid);
+    ctx.strokeStyle = 'rgba(110, 170, 188, 0.55)'; ctx.lineWidth = px(1.3);
+    ctx.stroke(PATHS.base.major);
+  }
+  // wall
+  if (layerOn.wall) {
+    T();
+    ctx.strokeStyle = 'rgba(255, 214, 150, 0.22)'; ctx.lineWidth = px(14); ctx.stroke(PATHS.wall);
+    ctx.strokeStyle = 'rgba(255, 228, 185, 0.95)'; ctx.lineWidth = px(3.2); ctx.stroke(PATHS.wall);
+    ctx.strokeStyle = '#000'; ctx.lineWidth = px(1); ctx.stroke(PATHS.wall);
+  }
+  // metro
+  if (layerOn.metro) {
+    T();
+    // metro sits under the named roads: official line colours, thin and muted so road categories stay readable
+    const focus = !layerOn.roads, a = focus ? 0.95 : (selected.size ? 0.22 : 0.42);
+    for (const m of PATHS.metro) {
+      ctx.strokeStyle = m.colour;
+      if (focus) { ctx.globalAlpha = 0.3; ctx.lineWidth = px(7); ctx.stroke(m.path); }
+      ctx.globalAlpha = a; ctx.lineWidth = px(m.kind === 'light_rail' ? 1.2 : (focus ? 2.6 : 1.8));
+      ctx.setLineDash(m.kind === 'light_rail' ? [px(3), px(3)] : []); ctx.stroke(m.path); ctx.setLineDash([]);
+    }
+    ctx.globalAlpha = 1;
+    if (s > 0.09) {
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.strokeStyle = 'rgba(230,245,250,.85)'; ctx.fillStyle = '#000'; ctx.lineWidth = 1.2;
+      for (const st of D.stations) {
+        const x = st.p[0] * s + view.x, y = st.p[1] * s + view.y;
+        if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
+        ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 7); ctx.fill(); ctx.stroke();
+      }
+    }
+  }
+  // categorized roads
+  if (layerOn.roads) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (const pass of [0, 1]) for (const r of PATHS.roads) {
+      const c = CAT[r.cat], lit = catLit(r.cat), hot = r === hoverRoad || r === flashRoad;
+      if (!lit && !hot) continue;
+      T();
+      if (c.dash) ctx.setLineDash([px(4), px(3)]);
+      ctx.strokeStyle = c.c;
+      if (pass === 0) { ctx.globalAlpha = hot ? 0.55 : 0.28; ctx.lineWidth = px(hot ? 14 : 8); ctx.setLineDash([]); ctx.stroke(r.path); }
+      else { ctx.globalAlpha = 1; ctx.lineWidth = px(hot ? 3.6 : 2.4); ctx.stroke(r.path); }
+      ctx.setLineDash([]);
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  // labels with simple collision boxes
+  const boxes = [];
+  const place = (x, y, w, h) => { const b = [x - w / 2 - 3, y - h / 2 - 2, x + w / 2 + 3, y + h / 2 + 2]; if (b[0] < 0 || b[1] < 0 || b[2] > W || b[3] > H) return false; for (const o of boxes) if (b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) return false; boxes.push(b); return true; };
+  if (layerOn.dist) {
+    ctx.font = '600 13px ' + getComputedStyle(document.body).getPropertyValue('--f-body');
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const d of PATHS.dist) {
+      const x = d.label[0] * s + view.x, y = d.label[1] * s + view.y, t = d.name.split('').join(' ');
+      const w = ctx.measureText(t).width;
+      if (place(x, y, w, 16)) { ctx.fillStyle = 'rgba(120, 200, 215, 0.55)'; ctx.fillText(t, x, y); }
+    }
+  }
+  if (layerOn.roads && layerOn.labels && s > 0.07) {
+    ctx.font = '600 12px ' + getComputedStyle(document.body).getPropertyValue('--f-body');
+    for (const r of PATHS.roads) {
+      if (!catLit(r.cat) && r !== hoverRoad) continue;
+      const f = r.longest, mid = Math.floor(f.length / 4) * 2;
+      const x = f[mid] * s + view.x, y = f[mid + 1] * s + view.y;
+      if (r.len * s < 60) continue;
+      const w = ctx.measureText(r.n).width;
+      if (!place(x, y, w, 15)) continue;
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.9)'; ctx.strokeText(r.n, x, y);
+      ctx.fillStyle = CAT[r.cat].c; ctx.fillText(r.n, x, y);
+    }
+  }
+  if (layerOn.metro && layerOn.stations && s > 0.12) {
+    ctx.font = '400 11px ' + getComputedStyle(document.body).getPropertyValue('--f-body');
+    ctx.textAlign = 'left';
+    for (const st of D.stations) {
+      const x = st.p[0] * s + view.x + 6, y = st.p[1] * s + view.y;
+      const w = ctx.measureText(st.n).width;
+      if (!place(x + w / 2, y, w, 13)) continue;
+      ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(st.n, x, y);
+      ctx.fillStyle = 'rgba(220,235,240,.85)'; ctx.fillText(st.n, x, y);
+    }
+    ctx.textAlign = 'center';
+  }
+  hud();
+}
+
+function drawGrid() {
+  // 1 km survey grid, fades in with zoom; 5 km lines brighter
+  const step = view.s > 0.06 ? 1000 : 5000;
+  const x0 = Math.floor((-view.x / view.s) / step) * step, x1 = (W - view.x) / view.s;
+  const y0 = Math.floor((-view.y / view.s) / step) * step, y1 = (H - view.y) / view.s;
+  ctx.lineWidth = 1;
+  for (let x = x0; x <= x1; x += step) { const X = Math.round(x * view.s + view.x) + .5; ctx.strokeStyle = (Math.round(x / step) * step) % 5000 === 0 ? 'rgba(40,90,105,.28)' : 'rgba(40,90,105,.12)'; ctx.beginPath(); ctx.moveTo(X, 0); ctx.lineTo(X, H); ctx.stroke(); }
+  for (let y = y0; y <= y1; y += step) { const Y = Math.round(y * view.s + view.y) + .5; ctx.strokeStyle = (Math.round(y / step) * step) % 5000 === 0 ? 'rgba(40,90,105,.28)' : 'rgba(40,90,105,.12)'; ctx.beginPath(); ctx.moveTo(0, Y); ctx.lineTo(W, Y); ctx.stroke(); }
+}
+
+let mouse = null;
+function hud() {
+  const nice = [100, 200, 500, 1000, 2000, 5000, 10000];
+  const m = nice.find(v => v * view.s >= 70) || 10000;
+  const lbl = m >= 1000 ? (m / 1000) + ' km' : m + ' m';
+  let coord = '';
+  if (mouse) { const [lon, lat] = w2ll((mouse[0] - view.x) / view.s, (mouse[1] - view.y) / view.s); coord = `${lat.toFixed(4)}°N ${lon.toFixed(4)}°E<br>`; }
+  document.getElementById('hudBr').innerHTML = `${coord}<span class="scalebar" style="width:${Math.round(m * view.s)}px"></span><br>${lbl}`;
+  const lit = selected.size ? [...selected].map(c => CAT[c].name).join(' / ') : '全部分类';
+  document.getElementById('hudTr').innerHTML = `ZOOM ${(view.s * 1000).toFixed(0)} px/km<br>${lit}`;
+}
+
+// ---- interaction
+function zoomAt(f, cx, cy) {
+  const ns = Math.min(2, Math.max(0.006, view.s * f)); f = ns / view.s;
+  view.x = cx - (cx - view.x) * f; view.y = cy - (cy - view.y) * f; view.s = ns; dirty();
+}
+cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+const ptrs = new Map(); let pinch = null, moved = 0;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; cv.classList.add('drag'); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+cv.addEventListener('pointermove', e => {
+  mouse = [e.clientX, e.clientY];
+  const prev = ptrs.get(e.pointerId);
+  if (prev) {
+    if (ptrs.size === 1) { view.x += e.clientX - prev[0]; view.y += e.clientY - prev[1]; moved += Math.abs(e.clientX - prev[0]) + Math.abs(e.clientY - prev[1]); }
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoomAt(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; moved += 10; }
+    dirty();
+  } else if (e.pointerType === 'mouse') { setHover(hit(e.clientX, e.clientY), e.clientX, e.clientY); dirty(); }
+});
+const up = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; if (!ptrs.size) cv.classList.remove('drag'); if (moved < 5 && e.type === 'pointerup') { setHover(hit(e.clientX, e.clientY), e.clientX, e.clientY); dirty(); } };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('pointerleave', () => { mouse = null; if (!ptrs.size) { setHover(null); dirty(); } });
+cv.addEventListener('dblclick', e => zoomAt(2, e.clientX, e.clientY));
+
+function hit(sx, sy) {
+  if (!layerOn.roads) return null;
+  const wx = (sx - view.x) / view.s, wy = (sy - view.y) / view.s, tol = 8 / view.s;
+  let best = null, bd = tol;
+  for (const r of PATHS.roads) {
+    if (!catLit(r.cat)) continue;
+    const b = r.bb; if (wx < b[0] - tol || wx > b[2] + tol || wy < b[1] - tol || wy > b[3] + tol) continue;
+    for (const f of r.flats) for (let i = 2; i < f.length; i += 2) {
+      const ax = f[i - 2], ay = f[i - 1], bx = f[i], by = f[i + 1], dx = bx - ax, dy = by - ay;
+      const t = Math.max(0, Math.min(1, ((wx - ax) * dx + (wy - ay) * dy) / (dx * dx + dy * dy || 1)));
+      const d = Math.hypot(wx - ax - t * dx, wy - ay - t * dy);
+      if (d < bd) { bd = d; best = r; }
+    }
+  }
+  return best;
+}
+const tip = document.getElementById('tip');
+function setHover(r, x, y) {
+  hoverRoad = r;
+  if (!r) { tip.hidden = true; return; }
+  const c = CAT[r.cat];
+  tip.style.setProperty('--tc', c.c);
+  tip.innerHTML = `<div class="tc">${c.name}${c.pending ? ' · 来历待核' : ''}</div><div class="tn">${r.n}</div><div class="tr2">${c.rule}</div>`;
+  tip.hidden = false;
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = Math.min(W - tw - 10, x + 14) + 'px';
+  tip.style.top = Math.min(H - th - 10, Math.max(10, y + 14)) + 'px';
+}
+
+function flyTo(r) {
+  const [x0, y0, x1, y1] = r.bb, mobile = W <= 720;
+  const padL = W >= 1000 ? 380 : 20, padB = mobile ? H * 0.5 : 40;
+  const s = Math.min(0.4, Math.min((W - padL - 60) / Math.max(200, x1 - x0), (H - padB - 80) / Math.max(200, y1 - y0)));
+  view.s = s; view.x = padL + (W - padL - 20) / 2 - (x0 + x1) / 2 * s; view.y = 40 + (H - padB - 40) / 2 - (y0 + y1) / 2 * s;
+  flashRoad = r; dirty();
+  clearTimeout(flyTo.t); flyTo.t = setTimeout(() => { flashRoad = null; dirty(); }, 2400);
+}
+
+// ---- panel UI
+function buildUI() {
+  const layers = document.getElementById('layers');
+  for (const l of LAYERS) {
+    const b = document.createElement('button'); b.className = 'chip'; b.id = 'layer-' + l.id;
+    b.setAttribute('aria-pressed', l.on); b.innerHTML = `<i></i>${l.name}`;
+    b.onclick = () => { layerOn[l.id] = !layerOn[l.id]; b.setAttribute('aria-pressed', layerOn[l.id]); dirty(); };
+    layers.appendChild(b);
+  }
+  const leg = document.getElementById('legend');
+  for (const g of CATS) {
+    const sec = document.createElement('div'); sec.className = 'group';
+    const yr = g.group.match(/^\d{4}/);
+    sec.innerHTML = `<div class="gtitle"><b>${g.group}</b></div>`;
+    for (const c of g.items) {
+      const roads = PATHS.roads.filter(r => r.cat === c.id).sort((a, b) => a.n.localeCompare(b.n, 'zh'));
+      const km = roads.reduce((t, r) => t + r.len, 0) / 1000;
+      const btn = document.createElement('button'); btn.className = 'cat'; btn.id = 'cat-' + c.id; btn.style.setProperty('--c', c.c);
+      btn.innerHTML = `<span class="sw${c.dash ? ' dash' : ''}"></span><span class="cname">${c.name}${c.pending ? '<span class="badge">待核</span>' : ''}</span><span class="cnt">${roads.length} 条 · ${km.toFixed(1)} km</span><span class="crule">${c.rule}</span>`;
+      btn.onclick = () => { selected.has(c.id) ? selected.delete(c.id) : selected.add(c.id); syncCats(); dirty(); };
+      const list = document.createElement('div'); list.className = 'roads'; list.style.setProperty('--c', c.c);
+      for (const r of roads) {
+        const rn = document.createElement('button'); rn.className = 'rn'; rn.textContent = r.n;
+        rn.onclick = () => flyTo(r);
+        rn.onmouseenter = () => { hoverRoad = r; dirty(); }; rn.onmouseleave = () => { hoverRoad = null; dirty(); };
+        list.appendChild(rn);
+      }
+      sec.appendChild(btn); sec.appendChild(list);
+    }
+    leg.appendChild(sec);
+  }
+  document.getElementById('reset').onclick = () => { selected.clear(); syncCats(); dirty(); };
+  const tp = document.getElementById('togglePanel'), panel = document.getElementById('panel');
+  tp.onclick = () => { const c = panel.classList.toggle('collapsed'); tp.textContent = c ? '展开' : '收起'; tp.setAttribute('aria-expanded', !c); };
+  if (W <= 720) tp.click();
+  document.getElementById('zin').onclick = () => zoomAt(1.6, W / 2, H / 2);
+  document.getElementById('zout').onclick = () => zoomAt(1 / 1.6, W / 2, H / 2);
+  document.getElementById('zhome').onclick = fitHome;
+}
+function syncCats() {
+  for (const id in CAT) { const b = document.getElementById('cat-' + id); b.classList.toggle('on', selected.has(id)); b.classList.toggle('off', selected.size > 0 && !selected.has(id)); }
+}
+
+addEventListener('resize', resize);
+resize();
+fetch('data/nanjing.json').then(r => r.json()).then(d => { D = d; build(); buildUI(); fitHome(); }).catch(err => {
+  document.getElementById('hudTr').textContent = '地图数据加载失败：' + err.message;
+});
+</script>
+</body>
+</html>
