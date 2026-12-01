@@ -25,7 +25,7 @@ interface Sheet {
 }
 const SANS = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif';
 const SERIF = '"Songti SC", "STSong", "Noto Serif SC", serif';
-const OLD_SOUTH: [number, number, number, number] = [118.7635, 32.0088, 118.8005, 32.0418];
+const OLD_SOUTH: [number, number, number, number] = [118.7635, 32.0088, 118.8025, 32.0428];
 
 const LANDMARKS: Landmark[] = [
   { name: '新街口', lon: 118.7789, lat: 32.0438 }, { name: '鼓楼', lon: 118.7770, lat: 32.0626 }, { name: '夫子庙', lon: 118.7836, lat: 32.0227 },
@@ -35,18 +35,18 @@ const LANDMARKS: Landmark[] = [
 ];
 // hand-placed names (positions picked by eye on the sheet)
 const COMMON: ManualLabel[] = [
-  { text: '鼓楼区', lon: 118.764, lat: 32.086, kind: 'district' },
+  { text: '鼓楼区', lon: 118.752, lat: 32.075, kind: 'district' },
   { text: '玄武区', lon: 118.812, lat: 32.089, kind: 'district' },
   { text: '秦淮区', lon: 118.800, lat: 32.006, kind: 'district' },
   { text: '建邺区', lon: 118.698, lat: 32.025, kind: 'district' },
   { text: '雨花台区', lon: 118.762, lat: 31.983, kind: 'district' },
-  { text: '浦口区', lon: 118.712, lat: 32.104, kind: 'district' },
+  { text: '浦口区', lon: 118.685, lat: 32.055, kind: 'district' },
   { text: '河西中南部：横街江河，纵路名山（顺长江偏转约35°）', lon: 118.704, lat: 31.9835, kind: 'group' },
   { text: '清凉山', lon: 118.7558, lat: 32.0538, kind: 'hill', gap: 0.15 },
   { text: '狮子山', lon: 118.7465, lat: 32.0915, kind: 'hill', gap: 0.15 },
   { text: '九华山', lon: 118.8022, lat: 32.0640, kind: 'hill', gap: 0.15 },
   { text: '富贵山', lon: 118.8152, lat: 32.0608, kind: 'hill', gap: 0.15 },
-  { text: '紫金山', lon: 118.842, lat: 32.067, kind: 'hill', gap: 0.25 },
+  { text: '紫金山', lon: 118.827, lat: 32.056, kind: 'hill', gap: 0.25 },
   { text: '玄武湖', lon: 118.7965, lat: 32.0745, kind: 'water', gap: 0.5, scale: 1.35 },
   { text: '莫愁湖', lon: 118.7612, lat: 32.0372, kind: 'water', gap: 0.1 },
 ];
@@ -59,7 +59,7 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
     css: { '--h1': '30pt', '--lede': '11pt', '--small': '7pt', '--tiny': '6.3pt', '--how': '8.2pt', '--credit': '7pt' },
     title: { left: 4, top: 28, width: 96 }, legend: { right: 4, bottom: 4 }, legendCols: [[0, 1], [2, 3, 4], [5, 6]],
     inset: { box: { right: 4, top: 4, height: 124 }, scale: 25000, area: OLD_SOUTH },
-    how: '1930《首都计划》城北用省名、城中用大城市、城南用古称（中山南路原名中正路、长江路原名国府路、北京西路原名北平路）；颐和路片区以名山胜迹命名；河西顺长江偏转约 35°，横街江河、纵路名山；老城南保留明清作坊、官署、府第与营房坊巷，另见右上放大图；放不下名字的路标数字，见图例下方。',
+    how: '1930 年《首都干路定名图》城北用省名、城中用大城市、城南用古称（中山南路原名中正路、长江路原名国府路、北京西路原名北平路）；颐和路片区以名山胜迹命名；河西中南部顺长江偏转约 35°，横街江河、纵路名山；老城南保留明清作坊、官署、府第与营房坊巷，另见右上放大图；放不下名字的路标数字，见图例下方。',
     manual: [YANGTZE(118.705, 32.046), ...COMMON],
   },
   a4: {
@@ -67,10 +67,10 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
     style: { arterialPt: 6.4, roadPt: 6, lanePt: 6, gatePt: 6.2, landmarkPt: 6.2, waterPt: 7.4, districtPt: 11, groupPt: 6.6, line: 0.85, sans: SANS, serif: SERIF },
     css: { '--h1': '20pt', '--lede': '8pt', '--small': '6pt', '--tiny': '6pt', '--how': '6.1pt', '--credit': '6pt', '--cow': '16mm' },
     title: { left: 3, top: 3, width: 76 }, legend: { right: 3, bottom: 3 }, legendCols: [[0, 1, 2, 3], [4, 5, 6]],
-    calloutBox: { left: 3, top: 41, width: 42 },
+    calloutBox: { left: 3, top: 43, width: 42 },
     inset: { box: { right: 3, top: 3, height: 92 }, scale: 35000, area: OLD_SOUTH },
-    how: '1930《首都计划》北省中市南古称（中山南路原中正路、长江路原国府路、北京西路原北平路）；河西顺江偏转约 35°，横江河纵名山；老城南见右上放大图；标数字的路见左表。',
-    manual: [YANGTZE(118.684, 32.004), ...COMMON.filter(m => m.kind !== 'group').map(m => m.text === '玄武区' ? { ...m, lon: 118.7995, lat: 32.0838 } : m.text === '玄武湖' ? { ...m, lat: 32.0715 } : m.text === '浦口区' ? { ...m, lon: 118.698, lat: 32.092 } : m)],
+    how: '1930《首都干路定名图》北省中市南古称（中山南路原中正路、长江路原国府路、北京西路原北平路）；颐和路用名山胜迹；河西顺江偏转约 35°、横江纵山；老城南明清坊巷见右上放大图；标数字的路见左表。',
+    manual: [YANGTZE(118.684, 32.004), ...COMMON.filter(m => m.kind !== 'group').map(m => m.text === '玄武区' ? { ...m, lon: 118.7995, lat: 32.0838 } : m.text === '玄武湖' ? { ...m, lat: 32.0715 } : m.text === '浦口区' ? { ...m, lon: 118.685, lat: 32.055 } : m.text === '紫金山' ? { ...m, lon: 118.817, lat: 32.053 } : m)],
   },
 };
 const PRINT_DPI = 300, MM_PER_PX = 25.4 / 96;
@@ -79,9 +79,9 @@ const pxPerMetre = (scale: number): number => 1000 / scale / MM_PER_PX;
 // print themes: the dark sheet uses a deep slate ink instead of pure black (less ink, softer); runway neutral grey
 const INK = '#17212b';
 const PRINT_DARK: Theme = { ...DARK, bg: INK, halo: INK, markerFill: INK,
-  water: { fill: 'rgba(30, 102, 150, 0.42)', stroke: 'rgba(72, 174, 224, 0.45)', line: 'rgba(78, 184, 235, 0.58)' },
-  hill: { ...DARK.hill, fill: 'rgba(52, 128, 86, 0.24)' },
-  district: { ...DARK.district, stroke: 'rgba(92, 168, 186, 0.62)', label: 'rgba(155, 210, 224, 0.65)' },
+  water: { fill: 'rgba(36, 118, 174, 0.48)', stroke: 'rgba(84, 188, 240, 0.52)', line: 'rgba(88, 196, 245, 0.68)' },
+  hill: { ...DARK.hill, fill: 'rgba(64, 152, 102, 0.30)' },
+  district: { ...DARK.district, stroke: 'rgba(92, 168, 186, 0.62)', label: 'rgba(175, 222, 235, 0.72)' },
   base: { minor: () => 'rgba(70,120,135,.16)', mid: 'rgba(80,140,158,.3)', major: 'rgba(110,170,188,.4)' }, runway: { body: 'rgba(150,165,175,.45)', dash: INK }, wall: { ...DARK.wall, core: INK } };
 const PRINT_LIGHT: Theme = { ...LIGHT,
   water: { fill: 'rgba(105, 168, 214, 0.40)', stroke: 'rgba(56, 126, 178, 0.55)', line: 'rgba(42, 114, 172, 0.72)' },

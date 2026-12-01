@@ -27,7 +27,7 @@ const inFrame = ([x, y]: Pt, pad = 0): boolean => x > -pad && y > -pad && x < T.
 const dark = (): boolean => theme.name === 'dark';
 /** Print-dark colours that differ from the screen palette, to pull apart neighbours that read alike on paper. */
 const DARK_PRINT: Record<string, string> = {
-  anc: '#8c9eff', yihe: '#a78bfa', fu: '#90a4ff', drill: '#b39ddb', gzj: '#4fc3f7', panju: '#99f6e4', river: '#5c9bff',
+  anc: '#8c9eff', yihe: '#a78bfa', fu: '#90a4ff', drill: '#2dd4bf', gzj: '#f472b6', panju: '#e2e8f0', river: '#5c9bff',
   scenic: '#4ade80', city2: '#e8d27a', office: '#ff5c8a', camp: '#9db8a0', craft: '#ff9233', lane: '#f7b888',
 };
 export const lineColour = (c: Category): string => (dark() ? DARK_PRINT[c.id] ?? c.c : c.lc);
@@ -60,8 +60,8 @@ export function renderMap(target: Target, st: PrintStyle, occ: Occupancy, opts: 
   g.setLineDash([px(5), px(4)]); g.strokeStyle = TH.district.stroke; g.lineWidth = px(0.7 * st.line);
   for (const x of P.dist) g.stroke(x.path);
   g.setLineDash([]);
-  g.globalAlpha = dark() ? 0.38 : 0.35;
-  g.strokeStyle = dark() ? '#64748b' : '#8a969c'; g.lineWidth = px(0.95 * st.line);
+  g.globalAlpha = dark() ? 0.45 : 0.35;
+  g.strokeStyle = dark() ? '#7c8ea3' : '#8a969c'; g.lineWidth = px(0.95 * st.line);
   for (const m of P.metro) g.stroke(m.path);
   g.globalAlpha = 1;
   g.strokeStyle = TH.runway.body; g.lineWidth = px(2.4 * st.line); for (const r of P.runway) g.stroke(r);
