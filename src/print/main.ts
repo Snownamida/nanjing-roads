@@ -5,11 +5,11 @@ import { state } from '../core/state';
 import { ll2w, w2ll } from '../core/view';
 import { loadAll } from '../data/load';
 import { prepare } from '../data/prepare';
-import type { GateEra, GateStatus } from '../data/types';
+import type { GateEra, GateStatus, Road } from '../data/types';
 import { DARK, LIGHT, setTheme, theme, type Theme } from '../render/theme';
 import { $, el } from '../ui/dom';
 import { Occupancy } from './labels';
-import { drawCallouts, lineColour, renderMap, type Landmark, type ManualLabel, type PrintStyle, type Target } from './render';
+import { drawCallouts, lineColour, renderMap, type Callout, type Landmark, type MapResult, type ManualLabel, type PrintStyle, type Target } from './render';
 
 /** Two hand-tuned sheets. URL: print.html?paper=a3|a4&theme=light|dark. `body.dataset.ready` = "1" when printable.
  *  Every position here is chosen by eye for that paper; the map is drawn at a round scale around a fixed centre. */
@@ -19,6 +19,7 @@ interface Sheet {
   scale: number; centre: [number, number];
   style: PrintStyle; css: Record<string, string>;
   title: Box; legend: Box; calloutBox?: Box; how: string;
+  legendCols: number[][];   // which CATS groups go in which legend column, balanced by hand
   inset: { box: Box; scale: number; area: [number, number, number, number] };   // area = [w, s, e, n]
   manual: ManualLabel[];
 }
@@ -52,19 +53,19 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
   a3: {
     w: 420, h: 297, margin: 11, credits: 7, scale: 50000, centre: [118.789, 32.041],
     style: { arterialPt: 7.2, roadPt: 6.6, lanePt: 6.2, gatePt: 7, landmarkPt: 6.8, waterPt: 8.5, districtPt: 15, groupPt: 8, line: 1, sans: SANS, serif: SERIF },
-    css: { '--h1': '30pt', '--lede': '11pt', '--small': '7pt', '--tiny': '6.3pt', '--lgcols': '2', '--cocols': '5', '--how': '8.5pt', '--credit': '7pt' },
-    title: { left: 4, top: 36, width: 88 }, legend: { right: 4, bottom: 4, width: 132 },
-    inset: { box: { right: 4, top: 4, width: 132, height: 124 }, scale: 25000, area: OLD_SOUTH },
+    css: { '--h1': '30pt', '--lede': '11pt', '--small': '7pt', '--tiny': '6.3pt', '--how': '8.5pt', '--credit': '7pt' },
+    title: { left: 4, top: 36, width: 88 }, legend: { right: 4, bottom: 4 }, legendCols: [[0, 1], [2, 3, 4], [5, 6]],
+    inset: { box: { right: 4, top: 4, height: 124 }, scale: 25000, area: OLD_SOUTH },
     how: '颜色表示路名的来源，路名沿路书写。老城南街巷密集，另见右上放大图；个别放不下名字的路标了数字，名字列在图例下方。',
     manual: [YANGTZE(118.705, 32.046), ...COMMON],
   },
   a4: {
     w: 297, h: 210, margin: 9, credits: 6, scale: 70000, centre: [118.774, 32.041],
     style: { arterialPt: 6.4, roadPt: 6, lanePt: 6, gatePt: 6.2, landmarkPt: 6.2, waterPt: 7.4, districtPt: 11, groupPt: 6.6, line: 0.85, sans: SANS, serif: SERIF },
-    css: { '--h1': '20pt', '--lede': '8pt', '--small': '6pt', '--tiny': '6pt', '--lgcols': '2', '--cocols': '2', '--how': '6.5pt', '--credit': '6pt' },
-    title: { left: 3, top: 3, width: 72 }, legend: { right: 3, bottom: 3, width: 86 },
-    calloutBox: { left: 3, top: 36, width: 42, height: 80 },
-    inset: { box: { right: 3, top: 3, width: 86, height: 92 }, scale: 35000, area: OLD_SOUTH },
+    css: { '--h1': '20pt', '--lede': '8pt', '--small': '6pt', '--tiny': '6pt', '--how': '6.5pt', '--credit': '6pt', '--cow': '16mm' },
+    title: { left: 3, top: 3, width: 72 }, legend: { right: 3, bottom: 3 }, legendCols: [[0, 1, 2, 3], [4, 5, 6]],
+    calloutBox: { left: 3, top: 36, width: 42 },
+    inset: { box: { right: 3, top: 3, height: 92 }, scale: 35000, area: OLD_SOUTH },
     how: '颜色表示路名的来源，路名沿路书写。老城南另见右上放大图；放不下名字的路标了数字，名字见左侧编号表。',
     manual: [YANGTZE(118.684, 32.004), ...COMMON.filter(m => m.kind !== 'group').map(m => m.text === '玄武区' ? { ...m, lon: 118.7995, lat: 32.0838 } : m.text === '玄武湖' ? { ...m, lat: 32.0715 } : m)],
   },
@@ -114,6 +115,8 @@ Promise.all([map, gates, document.fonts.ready]).then(([d, g]) => {
   state.data = d; state.paths = prepare(d); state.gates = g;
   buildLegend();
   buildCredits();
+  // the legend is as wide as its content; the inset above it takes the same width so the right column is one block
+  $('insetBox').style.width = $('legendBox').offsetWidth + 'px';
   const frame = $('frame').getBoundingClientRect();
 
   // 1) the inset first: whatever it names needs no number on the main map
@@ -127,24 +130,27 @@ Promise.all([map, gates, document.fonts.ready]).then(([d, g]) => {
   const covered: [number, number, number, number] = [lw, ls, le, ln];
   const insetRes = renderMap(inset, S.style, insetOcc, { manual: [], landmarks: LANDMARKS });
 
-  // 2) the main map, with the overlay boxes blocked out
+  // 2) the main map, with the overlay boxes blocked out, then 3) numbers for roads named on neither map.
+  // The number list lives in a box on the map, so its size feeds back: draw, fill the list, and redraw against the
+  // boxes' real size until the list stops growing.
   const main = target($<HTMLCanvasElement>('map'), frame, S.scale, S.centre);
-  const occ = new Occupancy();
-  for (const id of ['titleBox', 'legendBox', 'insetBox', ...(S.calloutBox ? ['calloutBox'] : [])]) occ.addRect(...relRect(id, frame));
-  const mainRes = renderMap(main, S.style, occ, { manual: S.manual, landmarks: LANDMARKS, outline: covered, namedInInset: insetRes.placed });
-
-  // 3) numbers only for roads named on neither map
-  const left = mainRes.unplaced.filter(r => !insetRes.placed.has(r.n));
-  const callouts = drawCallouts(main, left, S.style, occ);
   const list = $('callouts');
-  if (callouts.length) {
-    $('calloutHead').hidden = false;
-    for (const c of callouts) { const b = el('b', { textContent: String(c.k) }); b.style.color = c.colour; list.append(el('span', {}, b, c.name)); }
+  let mainRes: MapResult, left: Road[], callouts: Callout[] = [], lastH = -1;
+  for (let pass = 0; pass < 4; pass++) {
+    const occ = new Occupancy();
+    for (const id of ['titleBox', 'legendBox', 'insetBox', ...(S.calloutBox ? ['calloutBox'] : [])]) occ.addRect(...relRect(id, frame));
+    mainRes = renderMap(main, S.style, occ, { manual: S.manual, landmarks: LANDMARKS, outline: covered, namedInInset: insetRes.placed });
+    left = mainRes.unplaced.filter(r => !insetRes.placed.has(r.n));
+    callouts = drawCallouts(main, left, S.style, occ);
+    list.replaceChildren(...callouts.map(c => { const b = el('b', { textContent: String(c.k) }); b.style.color = c.colour; return el('span', {}, b, c.name); }));
+    $('calloutHead').hidden = !callouts.length;
+    const h = list.offsetHeight;
+    if (h <= lastH) break;
+    lastH = h;
   }
-  if (S.calloutBox) $('calloutBox').style.height = 'auto';   // shrink to its list (the map already kept clear of the full box)
-  const total = mainRes.placed.size + mainRes.unplaced.length;
+  const total = mainRes!.placed.size + mainRes!.unplaced.length;
   (window as unknown as { labelReport: unknown }).labelReport = {
-    placed: total - left.length, total, missing: left.filter(r => !callouts.some(c => c.name === r.n)).map(r => r.n),
+    placed: total - left!.length, total, missing: left!.filter(r => !callouts.some(c => c.name === r.n)).map(r => r.n),
     numbered: callouts.length, inset: insetRes.placed.size,
   };
   document.body.dataset.ready = '1';
@@ -166,28 +172,32 @@ function statusSym(st: GateStatus): HTMLElement {
 function buildLegend(): void {
   const roads = state.paths!.roads, box = $('legendBox');
   box.append(el('div', { className: 'lg-title', textContent: '路名的来历' }));
+  // columns hug their content: swatch | name | count, each column only as wide as its longest name
   const cols = el('div', { className: 'lg-cols' });
-  for (const g of CATS) {
-    const grp = el('div', { className: 'lg-group' }, el('h3', { textContent: g.group.replace(/ · /g, '·') }));
-    for (const c of g.items) {
-      const sw = el('span', { className: 'lg-sw' + (c.dash ? ' dash' : '') });
-      sw.style.borderTopColor = lineColour(c);
-      const name = el('span', { textContent: c.name.replace(/ · /g, '·') });
-      grp.append(el('div', { className: 'lg-item' }, sw, name, el('span', { className: 'lg-n', textContent: `${roads.filter(r => r.cat === c.id).length} 条` })));
+  for (const groupIdx of S.legendCols) {
+    const col = el('div', { className: 'lg-col' });
+    for (const gi of groupIdx) {
+      const g = CATS[gi];
+      col.append(el('h3', { textContent: g.group.replace(/ · /g, '·') }));
+      for (const c of g.items) {
+        const sw = el('span', { className: 'lg-sw' + (c.dash ? ' dash' : '') });
+        sw.style.borderTopColor = lineColour(c);
+        col.append(sw, el('span', { textContent: c.name.replace(/ · /g, '·') }), el('span', { className: 'lg-n', textContent: `${roads.filter(r => r.cat === c.id).length} 条` }));
+      }
     }
-    cols.append(grp);
+    cols.append(col);
   }
-  box.append(cols, el('p', { className: 'lg-note', textContent: '实线为街道；虚线为支路和巷、营、坊等小街巷。' }), el('div', { className: 'lg-sep' }));
+  box.append(cols, el('p', { className: 'lg-note fit', textContent: '实线为街道；虚线为支路和巷、营、坊等小街巷。' }), el('div', { className: 'lg-sep' }));
 
-  const gates = el('div', { className: 'lg-row' }, el('span', { className: 'lg-label', textContent: '城门年代' }));
+  const gates = el('div', { className: 'lg-row fit' }, el('span', { className: 'lg-label', textContent: '城门年代' }));
   for (const e of Object.keys(GATE_ERA) as GateEra[]) gates.append(el('span', {}, eraSym(e), GATE_ERA[e]));
   const status: Record<GateStatus, string> = { orig: '明代原构', standing: '现存', rebuilt: '复建', gone: '已拆' };
-  const sts = el('div', { className: 'lg-row' }, el('span', { className: 'lg-label', textContent: '城门现状' }));
+  const sts = el('div', { className: 'lg-row fit' }, el('span', { className: 'lg-label', textContent: '城门现状' }));
   for (const s of Object.keys(status) as GateStatus[]) sts.append(el('span', {}, statusSym(s), status[s]));
   box.append(gates, sts);
 
   const ink = theme.name === 'dark' ? '#f2f6f7' : '#111a1e';
-  const base = el('div', { className: 'lg-row' },
+  const base = el('div', { className: 'lg-row fit' },
     el('span', {}, sym({ width: '5mm', borderTop: `0.75mm solid ${theme.wall.body}` }), '明城墙'),
     el('span', {}, sym({ width: '1.6mm', height: '1.6mm', borderRadius: '50%', background: ink }), '地标'),
     el('span', {}, sym({ width: '4mm', height: '2.4mm', background: theme.water.fill, border: `0.25mm solid ${theme.water.line}` }), '水系'),
@@ -199,7 +209,7 @@ function buildLegend(): void {
 
   const head = el('div', {}, el('div', { className: 'lg-sep' }), el('div', { className: 'lg-label', textContent: '图上编号的路' }));
   head.id = 'calloutHead'; head.hidden = true;
-  (S.calloutBox ? $('calloutBox') : box).append(head, el('div', { className: 'callouts', id: 'callouts' }));
+  (S.calloutBox ? $('calloutBox') : box).append(head, el('div', { className: 'callouts fit', id: 'callouts' }));
   if (S.calloutBox) head.firstElementChild!.remove();
 
   const mmPerKm = 1e6 / S.scale, km = S.scale >= 60000 ? 4 : 5;
@@ -207,11 +217,10 @@ function buildLegend(): void {
   for (let i = 0; i < km; i++) bar.append(el('b'));
   const ticks = el('div', { className: 'ticks' }); ticks.style.width = bar.style.width;
   for (let i = 0; i <= km; i++) { const t = el('span', { textContent: String(i) }); t.style.left = `${(100 * i) / km}%`; ticks.append(t); }
-  ticks.append(el('em', { textContent: '公里' }));
-  const scale = el('div', { className: 'scalebar' }, `比例尺 1:${S.scale.toLocaleString('en-US')}`, bar, ticks);
+  const scale = el('div', { className: 'scalebar' }, `比例尺 1:${S.scale.toLocaleString('en-US')}（单位：公里）`, bar, ticks);
   const north = el('div', { className: 'north' });
   north.innerHTML = `<svg width="${paperId === 'a3' ? 13 : 10}" height="${paperId === 'a3' ? 17 : 13}" viewBox="0 0 14 18"><path d="M7 0 L13 17 L7 13 L1 17 Z" fill="currentColor"/><path d="M7 0 L7 13 L1 17 Z" fill="var(--box)" stroke="currentColor" stroke-width="0.8"/></svg>北`;
-  box.append(el('div', { className: 'lg-foot' }, scale, north));
+  box.append(el('div', { className: 'lg-foot fit' }, scale, north));
 }
 
 function buildCredits(): void {
