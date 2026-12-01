@@ -297,6 +297,48 @@ function placeRoadLabels(st: PrintStyle, occ: Occupancy, box?: [number, number, 
   return { placed, unplaced };
 }
 
+/** Leader-line labels: a road too crowded to carry its name gets the full name in the nearest free space, joined to
+ *  the road by a hairline, so the reader never has to look a number up. Returns the roads that still found no room. */
+export function placeLeaders(target: Target, roads: Road[], st: PrintStyle, occ: Occupancy, relaxed = false): Road[] {
+  T = target; g = target.g;
+  g.setTransform(T.DPR, 0, 0, T.DPR, 0, 0);
+  const rest: Road[] = [], mm = 96 / 25.4;
+  const dists = (relaxed ? [4, 8, 12, 17, 23, 30, 38, 47] : [2.5, 4, 6, 8.5, 11, 14, 18, 23, 29, 36]).map(v => v * mm);
+  for (const r of roads) {
+    const size = sizeOf(r, st), c = CAT[r.cat], colour = textColour(c), chars = [...r.n];
+    g.font = `600 ${size}px ${st.sans}`;
+    const w = g.measureText(r.n).width, h = size, step = size * 1.08, colH = chars.length * step;
+    const pts: Pt[] = []; for (const f of r.flats) for (let i = 0; i < f.length; i += 2) pts.push(sc([f[i], f[i + 1]]));
+    const cum = cumulative(pts), L = cum[cum.length - 1];
+    const anchors = [0.5, 0.3, 0.7, 0.15, 0.85, 0.05, 0.95, 0.4, 0.6].map(t => pointAt(pts, cum, t * L)).filter(a => inFrame(a, -2));
+    // a level line of text, or — where only a narrow gap is free — a column of upright characters
+    type Fit = { a: Pt; e: Pt; cx: number; cy: number; col: boolean; discs: [number, number, number][]; line: [number, number, number][] };
+    let best: Fit | null = null;
+    search: for (const d of dists) for (const a of anchors) for (let j = 0; j < 16; j++) for (const col of [false, true]) {
+      const ang = (j * Math.PI) / 8, ux = Math.cos(ang), uy = Math.sin(ang);
+      const e: Pt = [a[0] + ux * d, a[1] + uy * d];
+      const bw = col ? size : w, bh = col ? colH : h;
+      const cx = e[0] + (Math.abs(ux) > 0.38 ? Math.sign(ux) * (bw / 2 + 1.2) : 0), cy = e[1] + (Math.abs(uy) > 0.38 ? Math.sign(uy) * (bh / 2 + 1) : 0);
+      if (!inFrame([cx - bw / 2, cy - bh / 2], -2) || !inFrame([cx + bw / 2, cy + bh / 2], -2)) continue;
+      const discs = col ? chars.map((_, i) => [cx, cy - colH / 2 + step * (i + 0.5), size * 0.62] as [number, number, number]) : labelDiscs(cx, cy, w, h, 0, 1.2);
+      if (!occ.fits(discs)) continue;
+      const line: [number, number, number][] = [];
+      for (let t = 2; t < d; t += 2.5) line.push([a[0] + ux * t, a[1] + uy * t, 0.9]);
+      if (!relaxed && !occ.fits(line)) continue;   // the relaxed pass lets a hairline cross other text
+      best = { a, e, cx, cy, col, discs, line }; break search;
+    }
+    if (!best) { rest.push(r); continue; }
+    occ.claim(best.discs); occ.claim(best.line);
+    g.beginPath(); g.moveTo(best.a[0], best.a[1]); g.lineTo(best.e[0], best.e[1]);
+    g.lineWidth = 1.5; g.strokeStyle = theme.halo; g.stroke(); g.lineWidth = 0.55; g.strokeStyle = colour; g.stroke();
+    g.beginPath(); g.arc(best.a[0], best.a[1], 1.1, 0, 7); g.fillStyle = colour; g.fill();
+    g.font = `600 ${size}px ${st.sans}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (best.col) best.discs.forEach(([x, y], i) => halo(chars[i], x, y, colour, size * 0.36));
+    else halo(r.n, best.cx, best.cy, colour, size * 0.36);
+  }
+  return rest;
+}
+
 export interface Callout { k: number; name: string; colour: string; cat: string }
 
 /** Numbered circles for roads named nowhere else, offset from the road with a short leader line into free space. */

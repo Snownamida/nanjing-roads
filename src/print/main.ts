@@ -9,7 +9,7 @@ import type { GateEra, GateStatus, Road } from '../data/types';
 import { DARK, LIGHT, setTheme, theme, type Theme } from '../render/theme';
 import { $, el } from '../ui/dom';
 import { Occupancy } from './labels';
-import { drawCallouts, lineColour, renderMap, type Callout, type Landmark, type MapResult, type ManualLabel, type PrintStyle, type Target } from './render';
+import { drawCallouts, lineColour, placeLeaders, renderMap, type Callout, type Landmark, type MapResult, type ManualLabel, type PrintStyle, type Target } from './render';
 
 /** Two hand-tuned sheets. URL: print.html?paper=a3|a4&theme=light|dark. `body.dataset.ready` = "1" when printable.
  *  Every position here is chosen by eye for that paper; the map is drawn at a round scale around a fixed centre. */
@@ -18,7 +18,7 @@ interface Sheet {
   w: number; h: number; margin: number; credits: number;
   scale: number; centre: [number, number];
   style: PrintStyle; css: Record<string, string>;
-  title: Box; legend: Box; calloutBox?: Box; how: string;
+  title: Box; legend: Box; calloutBox?: Box; how: string; howNumbers: string;
   legendCols: number[][];   // which CATS groups go in which legend column, balanced by hand
   inset: { box: Box; scale: number; area: [number, number, number, number] };   // area = [w, s, e, n]
   manual: ManualLabel[];
@@ -59,7 +59,8 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
     css: { '--h1': '30pt', '--lede': '11pt', '--small': '7pt', '--tiny': '6.3pt', '--how': '8.2pt', '--credit': '7pt' },
     title: { left: 4, top: 28, width: 96 }, legend: { right: 4, bottom: 4 }, legendCols: [[0, 1], [2, 3, 4], [5, 6]],
     inset: { box: { right: 4, top: 4, height: 124 }, scale: 25000, area: OLD_SOUTH },
-    how: '1930 年《首都干路定名图》：城北多用省名，城中用大城市名，城南一部分用南京古称；颐和路一带取全国名山胜迹；河西中南部路网顺长江偏转约 35°，横街江河、纵路名山；老城南多明清坊巷，另见右上放大图。放不下名字的路标了数字，见图例下方。',
+    how: '1930 年《首都干路定名图》：城北多用省名，城中用大城市名，城南一部分用南京古称；颐和路一带取全国名山胜迹；河西中南部路网顺长江偏转约 35°，横街江河、纵路名山；老城南多明清坊巷，另见右上放大图。街巷太密处，路名写在一旁，用细线连到路上。',
+    howNumbers: '个别放不下名字的路标了数字，见图例下方。',
     manual: [YANGTZE(118.705, 32.046), ...COMMON],
   },
   a4: {
@@ -69,7 +70,8 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
     title: { left: 3, top: 3, width: 76 }, legend: { right: 3, bottom: 3 }, legendCols: [[0, 1, 2, 3], [4, 5, 6]],
     calloutBox: { left: 3, top: 43, width: 42 },
     inset: { box: { right: 3, top: 3, height: 92 }, scale: 35000, area: OLD_SOUTH },
-    how: '1930 年定名：城北多用省名，城中用大城市名，城南一部分用古称；颐和路取名山胜迹；河西顺江偏转约 35°，横街江河、纵路名山；老城南坊巷见右上放大图，标数字的路见左表。',
+    how: '1930 年定名：城北多用省名，城中用大城市名，城南一部分用古称；颐和路取名山胜迹；河西顺江偏转约 35°，横街江河、纵路名山；老城南坊巷见右上放大图；太密处路名用细线引出。',
+    howNumbers: '标数字的路见左表。',
     manual: [YANGTZE(118.684, 32.004), ...COMMON.filter(m => m.kind !== 'group').map(m => m.text === '玄武区' ? { ...m, lon: 118.7995, lat: 32.0838 } : m.text === '玄武湖' ? { ...m, lat: 32.0715 } : m)].filter(m => m.text !== '浦口区' && m.text !== '紫金山'),   // on A4 the visible bit of Pukou sits under the title and number boxes, and the slope of Zijin Shan under the inset
   },
 };
@@ -145,22 +147,34 @@ Promise.all([map, gates, document.fonts.ready]).then(([d, g]) => {
   // boxes' real size until the list stops growing.
   const main = target($<HTMLCanvasElement>('map'), frame, S.scale, S.centre);
   const list = $('callouts');
-  let mainRes: MapResult, left: Road[], callouts: Callout[] = [], lastH = -1;
+  let mainRes: MapResult, left: Road[], callouts: Callout[] = [], lastH = -1, leaders = 0, hidden = 0;
   for (let pass = 0; pass < 4; pass++) {
     const occ = new Occupancy();
-    for (const id of ['titleBox', 'legendBox', 'insetBox', ...(S.calloutBox ? ['calloutBox'] : [])]) occ.addRect(...relRect(id, frame));
+    for (const id of ['titleBox', 'legendBox', 'insetBox', ...(S.calloutBox && !$('calloutBox').hidden ? ['calloutBox'] : [])]) occ.addRect(...relRect(id, frame));
     mainRes = renderMap(main, S.style, occ, { manual: S.manual, landmarks: LANDMARKS, outline: covered, namedInInset: insetRes.placed });
-    left = mainRes.unplaced.filter(r => !insetRes.placed.has(r.n));
-    callouts = drawCallouts(main, left, S.style, occ);
+    // a road hidden entirely under the boxes is not on the map at all: it needs neither a name nor a number
+    const boxes = ['titleBox', 'legendBox', 'insetBox', ...(S.calloutBox && !$('calloutBox').hidden ? ['calloutBox'] : [])].map(id => relRect(id, frame, 0));
+    const seen = (r: Road): boolean => r.flats.some(f => { for (let i = 0; i < f.length; i += 2) {
+      const x = f[i] * main.s + main.x, y = f[i + 1] * main.s + main.y;
+      if (x > 0 && y > 0 && x < main.W && y < main.H && !boxes.some(([x0, y0, x1, y1]) => x > x0 && x < x1 && y > y0 && y < y1)) return true;
+    } return false; });
+    left = mainRes.unplaced.filter(r => !insetRes.placed.has(r.n) && seen(r));
+    hidden = mainRes.unplaced.filter(r => !insetRes.placed.has(r.n) && !seen(r)).length;
+    // names that fit nowhere on the road go beside it with a leader line; only what still has no room gets a number
+    const stillLeft = placeLeaders(main, placeLeaders(main, left, S.style, occ), S.style, occ, true);
+    leaders = left.length - stillLeft.length;
+    callouts = drawCallouts(main, stillLeft, S.style, occ);
     list.replaceChildren(...callouts.map(c => { const b = el('b', { textContent: String(c.k) }); b.style.color = c.colour; return el('span', {}, b, c.name); }));
     $('calloutHead').hidden = !callouts.length;
+    if (S.calloutBox) $('calloutBox').hidden = !callouts.length;   // no numbers, no number box
+    $('how').textContent = S.how + (callouts.length ? S.howNumbers : '');
     const h = list.offsetHeight;
     if (h <= lastH) break;
     lastH = h;
   }
   const total = mainRes!.placed.size + mainRes!.unplaced.length;
   (window as unknown as { labelReport: unknown }).labelReport = {
-    placed: total - left!.length, total, missing: left!.filter(r => !callouts.some(c => c.name === r.n)).map(r => r.n),
+    placed: total - callouts.length - hidden, total: total - hidden, leaders, missing: callouts.map(c => c.name),
     numbered: callouts.length, inset: insetRes.placed.size,
   };
   document.body.dataset.ready = '1';

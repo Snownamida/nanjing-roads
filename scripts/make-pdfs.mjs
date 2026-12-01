@@ -52,7 +52,7 @@ try {
     }
     if (ready !== '1') throw new Error(`${s.file}: timed out`);
     const rep = (await send('Runtime.evaluate', { expression: 'JSON.stringify(window.labelReport || null)', returnByValue: true })).result.value;
-    if (rep && rep !== 'null') { const r = JSON.parse(rep); console.log(`  ${s.file}: 路名 ${r.placed}/${r.total}` + (r.missing.length ? `，未标：${r.missing.join('、')}` : '')); }
+    if (rep && rep !== 'null') { const r = JSON.parse(rep); console.log(`  ${s.file}: 直接标名 ${r.placed}/${r.total}（其中引线 ${r.leaders ?? 0}）` + (r.missing.length ? `，标序号 ${r.missing.length}：${r.missing.join('、')}` : '，无序号')); }
     const { data } = await send('Page.printToPDF', { preferCSSPageSize: true, printBackground: true, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 });
     writeFileSync(join(OUT, s.file), Buffer.from(data, 'base64'));
     console.log('wrote', join(OUT, s.file));
