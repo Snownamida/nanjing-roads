@@ -3,6 +3,7 @@
 ```
 nanjing-roads/
 ├── index.html              页面骨架（面板、HUD、提示框的静态标记）
+├── print.html              打印版页面（A4/A3，浅色/深色）
 ├── src/                    前端（TypeScript，Vite 构建）
 │   ├── main.ts             启动：加载数据 → 准备几何 → 搭面板 → 按地址锚点打开视图
 │   ├── config/             纯配置：道路分类、图层、导览、城门样式、配色
@@ -11,8 +12,10 @@ nanjing-roads/
 │   ├── render/             Canvas 绘制：主流程、城门、立交与山峰、区划年代、标注避让
 │   ├── interact/           输入（鼠标、触控、触控板）、命中判定、悬停卡片
 │   ├── ui/                 面板、搜索、图例、存疑清单、区划年代、导航与图层切换
+│   ├── print/              打印版：按纸张排版、300 dpi 绘制地图、图例与比例尺
 │   └── styles/main.css
 ├── public/data/            页面读取的数据（构建时原样复制）
+├── scripts/make-pdfs.mjs   用无头 Chrome（DevTools 协议）把打印版导出成 PDF
 ├── tests/                  前端单元测试（Vitest）
 ├── tools/                  数据生成（Python）
 │   ├── fetch_raw.sh        下载 OSM/OHM 原始数据
@@ -38,6 +41,7 @@ nanjing-roads/
 
 - **状态**：`core/state.ts` 里只有一个可变对象 `state`（数据、图层开关、选中分类、悬停对象、当前年代）。改了状态就调用 `dirty()`，它把重绘合并到下一个动画帧。
 - **视口**：`core/view.ts` 保存世界坐标到屏幕的变换（`screen = world · s + (x, y)`），提供缩放、框选、居中。
+- **配色**：`render/theme.ts` 有深色（屏幕）和浅色（白纸打印）两套主题，渲染代码只读主题里的颜色；浅色版把分类颜色按色相压暗。
 - **绘制**：`render/draw.ts` 按固定顺序画所有图层，然后在屏幕坐标里画标注和标记；所有标注共用一个避让器（`render/labels.ts`），先画的先占位，城门标注排在道路标注前面。
 - **交互**：`interact/pick.ts` 按从具体到笼统的顺序判定指针下的对象（城门 → 立交 → 地铁站 → 道路 → 环线 → 水系与山体），再交给 `interact/tooltip.ts` 显示卡片。
 - **分享链接**：`core/router.ts` 只负责地址锚点和路由对象之间的转换（纯函数，有测试）；`ui/nav.ts` 负责把路由对象落实成视图变化。

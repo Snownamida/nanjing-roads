@@ -55,6 +55,14 @@ tools/build_all.sh raw      # 依次运行 build.py、build_rings.py、build_his
 | `public/data/history.json` 各年代区县边界 | OSM 街道边界 + OHM | `tools/build_history.py` 生成；下关、白下、大厂按所辖街道拼合，属近似 |
 | `public/data/gates.json` 京城城门、外郭十八门 | 手工整理（来源见 `docs/research/C_gates.md`） | 直接编辑 JSON |
 
+### 打印
+
+```bash
+npm run pdf        # 生成 prints/ 下四份 PDF：A4、A3 各一份浅色版和深色版
+```
+
+打印版页面是 `print.html?paper=a4|a3&theme=light|dark`，地图按 300 dpi 绘制，旁边是完整图例、比例尺、指北针和数据来源。脚本用本机的 Chrome 导出（路径不同时设 `CHROME_PATH`）。浅色版适合大量打印，深色版很费墨，建议找打印店用好一点的纸。
+
 ### 分享链接
 
 页面地址可以带锚点直达某个视图：`#road=颐和路`、`#gate=中华门`、`#hub=新庄立交`、`#station=新街口`、`#cat=prov,city`、`#tour=河西 35° 旋转网格`、`#era=e2002`（旧写法 `#e2002`、`#history` 仍可用）。点击道路、城门、导览、年代时地址会自动更新，可直接复制分享。

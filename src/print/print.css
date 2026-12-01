@@ -1,0 +1,37 @@
+/* Print sheet: every size in mm so the PDF matches the paper exactly. Theme via body.light / body.dark. */
+:root { --f-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; --f-mono: ui-monospace, Menlo, Consolas, monospace; }
+html, body { margin: 0; padding: 0; }
+body { font-family: var(--f-body); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body.dark { --bg: #000; --fg: #d7e6ea; --dim: #7f98a1; --line: #1f3b45; --accent: #4ff3ff; background: var(--bg); color: var(--fg); }
+body.light { --bg: #fff; --fg: #1b282d; --dim: #5d6f75; --line: #c9d5d9; --accent: #0b7d8c; background: var(--bg); color: var(--fg); }
+
+.sheet { box-sizing: border-box; display: grid; grid-template-rows: auto 1fr auto; gap: var(--gap); padding: var(--margin); width: var(--pw); height: var(--ph); overflow: hidden; background: var(--bg); }
+.ph { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 0.3mm solid var(--line); padding-bottom: 2mm; }
+.eyebrow { font: 600 calc(var(--fs) * 0.8) var(--f-mono); letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 0.6mm 0 0; font-size: calc(var(--fs) * 2.6); letter-spacing: .05em; }
+.sub { margin: 0.8mm 0 0; font-size: calc(var(--fs) * 1.05); color: var(--dim); }
+.meta { text-align: right; font: calc(var(--fs) * 0.9)/1.5 var(--f-mono); color: var(--dim); }
+
+.pm { display: grid; grid-template-columns: var(--map) 1fr; gap: var(--gap); min-height: 0; }
+.mapbox { position: relative; width: var(--map); height: var(--map); border: 0.3mm solid var(--line); overflow: hidden; }
+#map { display: block; width: 100%; height: 100%; }
+.north { position: absolute; top: 3mm; right: 3mm; display: grid; justify-items: center; font: 700 calc(var(--fs) * 1.1) var(--f-mono); color: var(--fg); line-height: 1; }
+.north span { font-size: calc(var(--fs) * 1.6); color: var(--accent); }
+.scale { position: absolute; left: 3mm; bottom: 3mm; font: calc(var(--fs) * 0.85)/1.3 var(--f-mono); color: var(--fg); background: color-mix(in srgb, var(--bg) 80%, transparent); padding: 1mm 1.5mm; }
+.scale i { display: block; height: 1.2mm; border: 0.3mm solid var(--fg); border-top: 0; margin-top: 0.8mm; }
+
+.legend { min-height: 0; overflow: hidden; font-size: var(--fs); line-height: 1.35; column-count: var(--cols); column-gap: 4mm; }
+.lg-group { break-inside: avoid; margin: 0 0 2.2mm; }
+.lg-group h2 { margin: 0 0 0.8mm; font-size: calc(var(--fs) * 1.08); color: var(--accent); border-bottom: 0.2mm solid var(--line); padding-bottom: 0.4mm; }
+.lg-cat { display: grid; grid-template-columns: 6mm 1fr auto; column-gap: 1.6mm; align-items: center; margin: 0.6mm 0; break-inside: avoid; }
+.lg-sw { height: 0; border-top: 0.7mm solid; }
+.lg-sw.dash { border-top-style: dashed; }
+.lg-name { font-weight: 700; }
+.lg-cnt { font: calc(var(--fs) * 0.85) var(--f-mono); color: var(--dim); }
+.lg-roads { grid-column: 2 / 4; font-size: calc(var(--fs) * 0.86); color: var(--dim); }
+.lg-key { display: grid; grid-template-columns: 6mm 1fr; column-gap: 1.6mm; row-gap: 0.7mm; align-items: center; }
+.lg-key i { display: inline-block; justify-self: center; }
+.lg-chips span { display: inline-block; margin: 0 0.8mm 0.8mm 0; padding: 0.1mm 0.8mm; color: #000; font: 700 calc(var(--fs) * 0.8) var(--f-mono); }
+
+.pf { border-top: 0.3mm solid var(--line); padding-top: 1.5mm; font-size: calc(var(--fs) * 0.82); line-height: 1.45; color: var(--dim); }
+.pf b { color: var(--fg); }

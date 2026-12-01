@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>南京路名图谱 · 打印版</title>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<div class="sheet" id="sheet">
+  <header class="ph">
+    <div>
+      <div class="eyebrow">Nanjing · Road Name Atlas</div>
+      <h1>南京路名图谱</h1>
+      <p class="sub">按命名来源给道路分组着色：民国定名、河西江河与名山、城门与明代遗存、老城南坊巷</p>
+    </div>
+    <div class="meta" id="meta"></div>
+  </header>
+  <main class="pm">
+    <div class="mapbox" id="mapbox"><canvas id="map"></canvas><div class="north" aria-label="北">N<span>▲</span></div><div class="scale" id="scale"></div></div>
+    <aside class="legend" id="legend"></aside>
+  </main>
+  <footer class="pf" id="foot"></footer>
+</div>
+<script type="module" src="/src/print/main.ts"></script>
+</body>
+</html>

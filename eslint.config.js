@@ -6,7 +6,9 @@ export default tseslint.config(
   { ignores: ['dist', 'node_modules', 'raw', 'tools'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  { files: ['scripts/**'], languageOptions: { globals: globals.node } },
   {
+    files: ['src/**', 'tests/**'],
     languageOptions: { globals: globals.browser },
     rules: {
       'no-unused-vars': 'off',

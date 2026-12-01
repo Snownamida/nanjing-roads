@@ -6,3 +6,4 @@ _*.html
 __pycache__/
 .ruff_cache/
 *.tsbuildinfo
+prints/

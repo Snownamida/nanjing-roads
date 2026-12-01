@@ -7,8 +7,9 @@ export const view = { s: 0.05, x: 0, y: 0 };
 
 export const MIN_SCALE = 0.006, MAX_SCALE = 2;
 export const isMobile = (): boolean => viewport.W <= 720;
-/** Width covered by the side panel on wide screens. */
-export const panelInset = (): number => (viewport.W >= 1000 ? 380 : 16);
+/** Width covered by the side panel on wide screens (`layout.inset` overrides it, e.g. 0 on the print page). */
+export const layout = { inset: null as number | null };
+export const panelInset = (): number => layout.inset ?? (viewport.W >= 1000 ? 380 : 16);
 
 export function ll2w(lon: number, lat: number): Pt {
   const d = data();
