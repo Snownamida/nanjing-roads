@@ -18,7 +18,7 @@ import { drawCallouts, lineColour, net, pointMisses, renderMap, type Callout, ty
  *  large-scale map of the walled city, where the dense streets are. The overview leaves the walled city's small streets
  *  to the detail map and outlines it; every position and scale below is chosen by eye for that paper. */
 type Box = Partial<Record<'left' | 'top' | 'right' | 'bottom' | 'width' | 'height', number>>;
-interface PanelDef { name: string; box: Box; scale: number; centre: [number, number]; outline?: string; manual: ManualLabel[]; matchLegend?: boolean; bare?: boolean }
+interface PanelDef { name: string; box: Box; scale: number; centre: [number, number]; outline?: string; manual: ManualLabel[]; matchLegend?: boolean; bare?: boolean; outlinesFirst?: boolean }
 interface Sheet {
   w: number; h: number; margin: number; credits: number;
   style: PrintStyle; css: Record<string, string>;
@@ -56,19 +56,19 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
     style: { arterialPt: 7, roadPt: 6.4, lanePt: 6.1, gatePt: 6.8, landmarkPt: 6.6, waterPt: 8.5, districtPt: 15, groupPt: 7.4, line: 1, sans: SANS, serif: SERIF },
     css: { '--h1': '24pt', '--lede': '9pt', '--small': '6.8pt', '--tiny': '6.2pt', '--how': '6.8pt', '--credit': '7pt' },
     overview: { name: '', bare: true, box: { left: 0, top: 0, right: 0, bottom: 0 }, scale: 50000, centre: [118.789, 32.041],
-      manual: [YANGTZE(118.692, 31.995), ...COMMON.map(m => (m.text === '鼓楼区' ? { ...m, lon: 118.752 } : m)),
+      manual: [YANGTZE(118.692, 31.995), ...COMMON.map(m => (m.text === '鼓楼区' ? { ...m, lon: 118.744, lat: 32.078 } : m)),
         L('浦口区', 118.735, 32.098, 'district'), L('紫金山', 118.835, 32.066, 'hill', { gap: 0.3, scale: 1.2 })] },
     details: [
       // south-east, left of Cangbo Gate's road
-      { ...OLD_SOUTH, box: { right: 30, bottom: 3, width: 98, height: 118 }, scale: 26000, centre: [118.7835, 32.026] },
+      { ...OLD_SOUTH, box: { right: 30, bottom: 4, width: 98, height: 118 }, scale: 26000, centre: [118.7835, 32.026] },
       // south of Zhonghua Gate
-      { ...YIHE, box: { left: 138, bottom: 3, width: 84, height: 66 }, scale: 29000, centre: [118.7665, 32.0635] },
+      { ...YIHE, box: { left: 138, bottom: 4, width: 84, height: 66 }, scale: 29000, centre: [118.7665, 32.0635] },
       // on the river, below the title: the Presidential Palace streets, then Taiping Gate and the Ming palace's north side
-      { ...XJK, name: '总统府—梅园新村', box: { left: 3, top: 49, width: 72, height: 80 }, scale: 27000, centre: [118.7920, 32.0500] },
-      { name: '太平门—后宰门', manual: [], box: { left: 3, top: 133, width: 72, height: 73 }, scale: 32000, centre: [118.8148, 32.0530] },
+      { ...XJK, name: '总统府—梅园新村', box: { left: 4, top: 49, width: 72, height: 80 }, scale: 27000, centre: [118.7920, 32.0500] },
+      { name: '太平门—后宰门', manual: [], box: { left: 4, top: 133, width: 72, height: 73 }, scale: 32000, centre: [118.8148, 32.0530] },
     ],
     // title on the river, legend above the Zijin Shan woods
-    title: { left: 3, top: 3, width: 72 }, legend: { right: 4, top: 4 }, legendCols: [[0, 1], [2, 3, 4], [5, 6]], legendBand: false,
+    title: { left: 4, top: 4, width: 72 }, legend: { right: 4, top: 4 }, legendCols: [[0, 1], [2, 3, 4], [5, 6]], legendBand: false,
     how: '颜色表示路名的来源，名字沿路书写。城北多省名，城中多城市名，城南一部分用古称；颐和路取名山胜迹；河西横街江河、纵路名山；老城南多明清坊巷。最密的{n}处另有放大图（①—{last}）。',
     howNumbers: '个别放不下名字的路标了数字，见图例。',
   },
@@ -77,12 +77,12 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
     w: 297, h: 210, margin: 10, credits: 6,
     style: { arterialPt: 6.2, roadPt: 5.8, lanePt: 5.5, gatePt: 5.9, landmarkPt: 5.9, waterPt: 7.2, districtPt: 11, groupPt: 6.4, line: 0.85, sans: SANS, serif: SERIF },
     css: { '--h1': '18pt', '--lede': '7.6pt', '--small': '5.9pt', '--tiny': '5.6pt', '--how': '5.9pt', '--credit': '6pt' },
-    overview: { name: '', bare: true, box: { left: 0, top: 0, right: 0, bottom: 0 }, scale: 65000, centre: [118.767, 32.0420],
+    overview: { name: '', bare: true, box: { left: 0, top: 0, right: 0, bottom: 0 }, scale: 65000, centre: [118.767, 32.0420], outlinesFirst: true,
       manual: [YANGTZE(118.684, 32.004), ...COMMON.map(m => ({ 玄武区: { ...m, lon: 118.7995, lat: 32.0838 }, 玄武湖: { ...m, lat: 32.0715 }, 秦淮区: { ...m, lon: 118.790, lat: 31.996 }, 雨花台区: { ...m, lon: 118.745, lat: 31.990 } } as Record<string, ManualLabel>)[m.text] ?? m)] },
     details: [
       { ...OLD_SOUTH, box: { right: 3, top: 3, width: 77, height: 89 }, scale: 33000, centre: [118.7835, 32.026] },
-      { ...XJK, box: { right: 3, bottom: 3, width: 86, height: 80 }, scale: 44000, centre: [118.8015, 32.0560] },
       { ...YIHE, name: '颐和路', box: { left: 139, bottom: 3, width: 48, height: 48 }, scale: 42000, centre: [118.7662, 32.0607] },
+      { ...XJK, box: { right: 3, bottom: 3, width: 86, height: 80 }, scale: 44000, centre: [118.8015, 32.0560] },
     ],
     title: { left: 3, top: 3, width: 54 }, legend: { left: 3, top: 34, width: 50 }, legendCols: [[0, 1, 2, 3], [4, 5, 6]], legendBand: false, crossingList: false, counts: false,
     how: '颜色表示路名来源，名字沿路书写；最密的{n}处另有放大图（①—{last}）。',
@@ -161,7 +161,7 @@ function renderPanel(box: HTMLElement, d: PanelDef, insets: InsetRef[], priority
   const above = [$('titleBox'), $('legendBox'), ...(box === overviewEl ? detailEls : [])];
   const overlays = [...box.querySelectorAll<HTMLElement>('.panel-cap'), ...above.filter(o => overlaps(o.getBoundingClientRect(), rect))];
   for (const o of overlays) occ.addRect(...relRect(o, rect));
-  return { t, occ, res: renderMap(t, S.style, occ, { manual: d.manual, landmarks: LANDMARKS, insets, priority }), overlays };
+  return { t, occ, res: renderMap(t, S.style, occ, { manual: d.manual, landmarks: LANDMARKS, insets, priority, outlinesFirst: d.outlinesFirst }), overlays };
 }
 
 const { map, gates } = loadAll();
@@ -276,7 +276,10 @@ function buildLegend(): void {
     if (S.counts === false) col.style.gridTemplateColumns = '4.5mm max-content';
     for (const gi of groupIdx) {
       const g = CATS[gi];
-      col.append(el('h3', { textContent: g.group.replace(/ · /g, '·') }));
+      const head = g.group.replace(/ · /g, '·'), h3 = el('h3');
+      // in a narrow column a long group name breaks after its '·', never inside a word (国子监)
+      if (S.counts === false && head.length > 9 && head.includes('·')) { const [a, b] = head.split('·'); h3.append(a + '·', el('br'), b); } else h3.textContent = head;
+      col.append(h3);
       for (const c of g.items) {
         const sw = el('span', { className: 'lg-sw' + (c.dash ? ' dash' : '') });
         sw.style.borderTopColor = lineColour(c);
@@ -299,7 +302,7 @@ function buildLegend(): void {
     row('城门现状', ...(Object.keys(status) as GateStatus[]).map(st => item(statusSym(st), status[st]))),
     row('道路网',
       item(sym({ width: '6mm', height: '2.2mm', background: N.inner }), '快速内环（井字形）'),
-      item(sym({ width: '6mm', borderTop: `0.45mm dashed ${N.ring}` }), '绕城公路、绕城高速'),
+      item(svg(`<line x1="0" y1="5" x2="10" y2="5" stroke="${N.ring}" stroke-width="1.2" stroke-dasharray="3.5 1 0.8 1"/>`), '绕城公路、绕城高速'),
       item(sym({ width: '6mm', borderTop: `0.5mm dashed ${N.tunnel}` }), '隧道'),
       item(svg(`<circle cx="5" cy="5" r="3.4" fill="var(--box)" stroke="${N.hub}" stroke-width="1.3"/>`), '立交')),
     row('过江通道',
@@ -324,7 +327,7 @@ function buildLegend(): void {
 
 /** The main map's scale bar (each inset carries its own in its caption). */
 function scaleBar(scale: number): HTMLElement {
-  const mmPerKm = 1e6 / scale, km = scale >= 60000 ? 3 : 4;
+  const mmPerKm = 1e6 / scale, km = scale >= 60000 ? 2 : 4;
   const bar = el('div', { className: 'bar' }); bar.style.width = (mmPerKm * km).toFixed(2) + 'mm';
   for (let i = 0; i < km; i++) bar.append(el('b'));
   const ticks = el('div', { className: 'ticks' }); ticks.style.width = bar.style.width;

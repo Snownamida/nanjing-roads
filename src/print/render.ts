@@ -28,7 +28,7 @@ const dark = (): boolean => theme.name === 'dark';
 /** Print-dark colours that differ from the screen palette, to pull apart neighbours that read alike on paper. */
 const DARK_PRINT: Record<string, string> = {
   anc: '#8c9eff', yihe: '#a78bfa', fu: '#80cbc4', drill: '#b39ddb', gzj: '#4fc3f7', panju: '#e2e8f0', river: '#5c9bff', gate: '#26c6da',
-  scenic: '#b7c98a', city2: '#e8d27a', office: '#ff5c8a', camp: '#9db8a0', craft: '#ff9233', lane: '#f7b888',
+  scenic: '#b7c98a', bridge: '#ff80ab', city2: '#e8d27a', office: '#ff5c8a', camp: '#9db8a0', craft: '#ff9233', lane: '#f7b888',
 };
 export const lineColour = (c: Category): string => (dark() ? DARK_PRINT[c.id] ?? c.c : c.lc);
 export const textColour = (c: Category): string => (dark() ? DARK_PRINT[c.id] ?? c.c : darkenForPaper(c.lc, 0.26, 0.5));
@@ -40,12 +40,12 @@ export interface MapResult { placed: Set<string>; unplaced: Road[] }
 
 /** Road network overlays: the ring roads, tunnels, interchanges and Yangtze crossings, in paper and dark colours. */
 export const net = (): { inner: string; ring: string; tunnel: string; bridge: string; river: string; hub: string } => dark()
-  ? { inner: 'rgba(150, 195, 225, 0.34)', ring: '#b8c6cc', tunnel: '#9fb0b8', bridge: '#dfe7ea', river: '#dfe7ea', hub: '#b8c6cc' }
-  : { inner: 'rgba(40, 95, 140, 0.30)', ring: '#4e5d64', tunnel: '#5f6f76', bridge: '#263238', river: '#263238', hub: '#4e5d64' };
+  ? { inner: 'rgba(205, 190, 165, 0.26)', ring: '#b8c6cc', tunnel: '#9fb0b8', bridge: '#dfe7ea', river: '#dfe7ea', hub: '#b8c6cc' }
+  : { inner: 'rgba(150, 132, 108, 0.34)', ring: '#4e5d64', tunnel: '#5f6f76', bridge: '#263238', river: '#263238', hub: '#4e5d64' };
 const RING_NAME: Record<string, string> = { inner: '快速内环（井字形）', middle: '绕城公路', outer: '绕城高速' };
 
 /** Draw one map (main sheet or inset) and place its labels. */
-export function renderMap(target: Target, st: PrintStyle, occ: Occupancy, opts: { manual: ManualLabel[]; landmarks: Landmark[]; insets?: InsetRef[]; priority?: Set<string> }): MapResult {
+export function renderMap(target: Target, st: PrintStyle, occ: Occupancy, opts: { manual: ManualLabel[]; landmarks: Landmark[]; insets?: InsetRef[]; priority?: Set<string>; outlinesFirst?: boolean }): MapResult {
   T = target; g = target.g; currentInsets = opts.insets ?? [];
   const P = paths(), TH = theme, s = T.s;
   const world = (): void => g.setTransform(T.DPR * s, 0, 0, T.DPR * s, T.DPR * T.x, T.DPR * T.y);
@@ -81,7 +81,7 @@ export function renderMap(target: Target, st: PrintStyle, occ: Occupancy, opts: 
   const N = net();
   for (const rg of P.rings) {
     if (rg.id === 'inner') { g.strokeStyle = N.inner; g.lineWidth = px(7.5 * st.line); g.stroke(rg.path); continue; }
-    g.setLineDash([px(6), px(2.4)]); g.strokeStyle = N.ring; g.lineWidth = px((rg.id === 'middle' ? 1.7 : 1.3) * st.line); g.stroke(rg.path);
+    g.setLineDash([px(6), px(1.6), px(1.2), px(1.6)]); g.strokeStyle = N.ring;   // dash-dot: a ring road, unlike a tunnel's dashes g.lineWidth = px((rg.id === 'middle' ? 1.7 : 1.3) * st.line); g.stroke(rg.path);
   }
   g.setLineDash([px(2.6), px(1.8)]); g.strokeStyle = N.tunnel; g.lineWidth = px(1.7 * st.line);
   for (const t of P.tunnels) g.stroke(t.path);
@@ -98,14 +98,17 @@ export function renderMap(target: Target, st: PrintStyle, occ: Occupancy, opts: 
 
   // ---- labels, most constrained first, sharing one occupancy map
   screen();
-  for (const i of opts.insets ?? []) drawOutline(i.box, i.label, st, occ);
+  for (const i of opts.insets ?? []) drawOutline(i.box);
   // gate, crossing and landmark names first (they have many places to go and drop their old-name line before they give
   // up), then the streets that found no room on an earlier pass, then everything else
   const gates = drawGateMarkers(st, occ);
   const marks = drawLandmarks(opts.landmarks, st, occ);
   const crossings = drawHubs(st, occ, ['bridge', 'tunnel']), hubs = drawHubs(st, occ, ['hub']);
   placePointLabels([...gates, ...crossings, ...marks], st, occ);
+  // inset captions before or after the waiting streets: whichever suits the sheet (set by hand per paper)
+  if (opts.outlinesFirst) for (const i of opts.insets ?? []) outlineLabel(i.box, i.label, st, occ);
   const first = opts.priority?.size ? placeRoadLabels(st, occ, opts.insets ?? [], opts.priority) : null;
+  if (!opts.outlinesFirst) for (const i of opts.insets ?? []) outlineLabel(i.box, i.label, st, occ);
   for (const m of opts.manual) placeManual(m, st, occ);
   const res = placeRoadLabels(st, occ, opts.insets ?? [], undefined, first ? new Set([...first.placed, ...first.unplaced.map(r => r.n)]) : undefined);
   if (first) { for (const n of first.placed) res.placed.add(n); res.unplaced.push(...first.unplaced); }
@@ -169,15 +172,26 @@ function slanted(text: string, x: number, y: number, fill: string, width: number
 }
 const WATER_INK = (): string => (dark() ? '#7cc0ea' : '#2b6a99');
 
-function drawOutline(b: [number, number, number, number], label: string, st: PrintStyle, occ: Occupancy): void {
+function drawOutline(b: [number, number, number, number]): void {
   const [x0, y0] = sc(ll2w(b[0], b[3])), [x1, y1] = sc(ll2w(b[2], b[1]));
   g.setLineDash([4, 3]); g.lineWidth = 0.9; g.strokeStyle = dark() ? 'rgba(230,240,245,.7)' : 'rgba(30,45,50,.75)';
   g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([]);
-  const t = label, size = st.landmarkPt * PT;
-  g.font = `700 ${size}px ${st.sans}`; g.textAlign = 'left'; g.textBaseline = 'bottom';
-  const w = g.measureText(t).width;
-  halo(t, x0 + 1, y0 - 2, dark() ? '#e6f0f3' : '#1e2d32', size * 0.3);
-  occ.claim(labelDiscs(x0 + 1 + w / 2, y0 - 2 - size / 2, w, size, 0));
+}
+
+/** An inset's number and name at whichever corner of its outline is free (outside first, then just inside). */
+function outlineLabel(b: [number, number, number, number], label: string, st: PrintStyle, occ: Occupancy): void {
+  const [x0, y0] = sc(ll2w(b[0], b[3])), [x1, y1] = sc(ll2w(b[2], b[1])), size = st.landmarkPt * PT;
+  g.font = `700 ${size}px ${st.sans}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const w = g.measureText(label).width, h = size, m = 2;
+  const spots: Pt[] = [[x0 + w / 2 + 1, y0 - h / 2 - m], [x1 - w / 2 - 1, y0 - h / 2 - m], [x0 + w / 2 + 1, y1 + h / 2 + m], [x1 - w / 2 - 1, y1 + h / 2 + m],
+    [x0 + w / 2 + 2, y0 + h / 2 + m], [x1 - w / 2 - 2, y0 + h / 2 + m], [x0 + w / 2 + 2, y1 - h / 2 - m], [x1 - w / 2 - 2, y1 - h / 2 - m],
+    [(x0 + x1) / 2, y0 - h / 2 - m], [(x0 + x1) / 2, y1 + h / 2 + m], [(x0 + x1) / 2, y0 + h / 2 + m], [(x0 + x1) / 2, y1 - h / 2 - m], [(x0 + x1) / 2, (y0 + y1) / 2]];
+  for (const [cx, cy] of spots) {
+    const discs = labelDiscs(cx, cy, w, h, 0);
+    if (!occ.fits(discs) || !inFrame([cx - w / 2, cy], -2) || !inFrame([cx + w / 2, cy], -2)) continue;
+    occ.claim(discs); halo(label, cx, cy, dark() ? '#e6f0f3' : '#1e2d32', size * 0.3); return;
+  }
+  pointMisses.push(label);
 }
 
 interface PointLabel { x: number; y: number; r: number; text: string; sub?: string; colour: string; subColour: string; weight: number; pt: number }

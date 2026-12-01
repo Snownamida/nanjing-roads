@@ -5,6 +5,8 @@ import type { Flat, Pt } from '../data/types';
 export class Occupancy {
   private cells = new Map<string, [number, number, number][]>();
   private rects: [number, number, number, number][] = [];
+  /** Extra clearance between separate labels, so neighbouring names never read as one ("明瓦张府园廊"). */
+  gap = 2.2;
   constructor(private cell = 24) {}
 
   /** Block a whole rectangle (overlay boxes such as the legend). */
@@ -17,7 +19,7 @@ export class Occupancy {
     for (const [x0, y0, x1, y1] of this.rects) if (x + r > x0 && x - r < x1 && y + r > y0 && y - r < y1) return true;
     const c = this.cell, x0 = Math.floor((x - r) / c), x1 = Math.floor((x + r) / c), y0 = Math.floor((y - r) / c), y1 = Math.floor((y + r) / c);
     for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) {
-      for (const [ox, oy, or] of this.cells.get(`${i},${j}`) ?? []) if (Math.hypot(ox - x, oy - y) < or + r) return true;
+      for (const [ox, oy, or] of this.cells.get(`${i},${j}`) ?? []) if (Math.hypot(ox - x, oy - y) < or + r + this.gap) return true;
     }
     return false;
   }
