@@ -27,8 +27,8 @@ const inFrame = ([x, y]: Pt, pad = 0): boolean => x > -pad && y > -pad && x < T.
 const dark = (): boolean => theme.name === 'dark';
 /** Print-dark colours that differ from the screen palette, to pull apart neighbours that read alike on paper. */
 const DARK_PRINT: Record<string, string> = {
-  anc: '#8c9eff', yihe: '#d58cff', fu: '#80cbc4', drill: '#b39ddb', gzj: '#4fc3f7', panju: '#ffffff', river: '#5c9bff',
-  scenic: '#7fd08a', city2: '#e8d27a', office: '#ff6f91', camp: '#c8b8a6',
+  anc: '#8c9eff', yihe: '#a78bfa', fu: '#90a4ff', drill: '#b39ddb', gzj: '#4fc3f7', panju: '#99f6e4', river: '#5c9bff',
+  scenic: '#4ade80', city2: '#e8d27a', office: '#ff5c8a', camp: '#9db8a0', craft: '#ff9233', lane: '#f7b888',
 };
 export const lineColour = (c: Category): string => (dark() ? DARK_PRINT[c.id] ?? c.c : c.lc);
 export const textColour = (c: Category): string => (dark() ? DARK_PRINT[c.id] ?? c.c : darkenForPaper(c.lc, 0.26, 0.5));
@@ -60,8 +60,9 @@ export function renderMap(target: Target, st: PrintStyle, occ: Occupancy, opts: 
   g.setLineDash([px(5), px(4)]); g.strokeStyle = TH.district.stroke; g.lineWidth = px(0.7 * st.line);
   for (const x of P.dist) g.stroke(x.path);
   g.setLineDash([]);
-  g.globalAlpha = dark() ? 0.35 : 0.3;
-  for (const m of P.metro) { g.strokeStyle = m.colour; g.lineWidth = px(1.1 * st.line); g.stroke(m.path); }
+  g.globalAlpha = dark() ? 0.38 : 0.35;
+  g.strokeStyle = dark() ? '#64748b' : '#8a969c'; g.lineWidth = px(0.95 * st.line);
+  for (const m of P.metro) g.stroke(m.path);
   g.globalAlpha = 1;
   g.strokeStyle = TH.runway.body; g.lineWidth = px(2.4 * st.line); for (const r of P.runway) g.stroke(r);
   g.strokeStyle = TH.wall.body; g.lineWidth = px(3.2 * st.line); g.stroke(P.wall);
@@ -71,8 +72,8 @@ export function renderMap(target: Target, st: PrintStyle, occ: Occupancy, opts: 
   if (!dark()) { g.strokeStyle = TH.bg; g.lineWidth = px(3.8 * st.line); for (const r of P.roads) g.stroke(r.path); }
   for (const r of P.roads) {
     const c = CAT[r.cat];
-    g.setLineDash(c.dash ? [px(3.6), px(2.2)] : []);
-    g.strokeStyle = lineColour(c); g.lineWidth = px((r.cat === 'memo' ? 3.4 : 2.6) * st.line); g.stroke(r.path);
+    g.setLineDash(c.dash ? [px(2.8), px(1.6)] : []);
+    g.strokeStyle = lineColour(c); g.lineWidth = px((r.cat === 'memo' ? 3.4 : c.dash ? 2.4 : 2.6) * st.line); g.stroke(r.path);
   }
   g.setLineDash([]);
 
@@ -113,7 +114,7 @@ function drawOutline(b: [number, number, number, number], st: PrintStyle, occ: O
 interface PointLabel { x: number; y: number; r: number; text: string; sub?: string; colour: string; subColour: string; weight: number; pt: number }
 
 function drawGateMarkers(st: PrintStyle, occ: Occupancy): PointLabel[] {
-  const TH = theme, out: PointLabel[] = [], r = 2.5 * st.line;
+  const TH = theme, out: PointLabel[] = [], r = 2.8 * st.line;
   for (const gt of state.gates?.gates ?? []) {
     if (!gt.pos) continue;
     const [x, y] = sc(ll2w(gt.pos[1], gt.pos[0]));
@@ -121,8 +122,8 @@ function drawGateMarkers(st: PrintStyle, occ: Occupancy): PointLabel[] {
     const c = TH.gate[gt.status];
     shape(gt.era, x, y, r);
     g.fillStyle = c.fill ?? TH.markerFill; g.fill();
-    g.lineWidth = 1.1 * st.line; g.strokeStyle = c.stroke;
-    g.setLineDash(gt.status === 'gone' ? [1.6, 1.4] : []); g.stroke(); g.setLineDash([]);
+    g.lineWidth = 1.15 * st.line; g.strokeStyle = c.stroke;
+    g.setLineDash(gt.status === 'gone' ? [2.2, 1.5] : []); g.stroke(); g.setLineDash([]);
     occ.add(x, y, r + 1);
     out.push({ x, y, r, text: gt.now, sub: gt.ming && gt.ming !== gt.now ? '明·' + gt.ming : undefined, colour: c.label, subColour: TH.gateSubLabel, weight: 700, pt: st.gatePt });
   }
@@ -158,13 +159,13 @@ function placePointLabels(items: PointLabel[], st: PrintStyle, occ: Occupancy): 
     const w = Math.max(w1, w2), h = it.sub ? big + small + 1 : big, gap = it.r + 2;
     const spots: Pt[] = [[it.x + gap + w / 2, it.y], [it.x - gap - w / 2, it.y], [it.x, it.y - gap - h / 2], [it.x, it.y + gap + h / 2]];
     for (const [cx, cy] of spots) {
-      const ty = cy - (it.sub ? small / 2 : 0);
-      const discs = [...labelDiscs(cx, ty, w1, big, 0), ...(it.sub ? labelDiscs(cx, cy + big / 2, w2, small, 0) : [])];
+      const ty = cy - (it.sub ? small * 0.56 : 0);
+      const discs = [...labelDiscs(cx, ty, w1, big, 0), ...(it.sub ? labelDiscs(cx, cy + big * 0.58, w2, small, 0) : [])];
       if (!occ.fits(discs) || !inFrame([cx - w / 2, ty], -3) || !inFrame([cx + w / 2, ty + h / 2], -3)) continue;
       occ.claim(discs);
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = `${it.weight} ${big}px ${st.sans}`; halo(it.text, cx, ty, it.colour, big * 0.32);
-      if (it.sub) { g.font = `400 ${small}px ${st.sans}`; halo(it.sub, cx, cy + big / 2, it.subColour, small * 0.3); }
+      g.font = `${it.weight} ${big}px ${st.sans}`; halo(it.text, cx, ty, it.colour, big * 0.34);
+      if (it.sub) { g.font = `400 ${small}px ${st.sans}`; halo(it.sub, cx, cy + big * 0.58, it.subColour, small * 0.32); }
       break;
     }
   }
@@ -267,7 +268,7 @@ function placeRoadLabels(st: PrintStyle, occ: Occupancy, box?: [number, number, 
   const named = new Set<string>();
   for (const r of roads) if (inset?.has(r.n) && r.len < 1500 && inBox(r)) named.add(r.n);
   const jobs = roads.filter(r => !gateNames.has(r.n) && !named.has(r.n))   // a road named exactly like its gate (新民门) is named by the gate label
-    .map(r => { const size = sizeOf(r, st); return { r, size, chars: [...r.n], runs: charRuns(r.flats, (x, y) => sc([x, y]), [...r.n].length, size, 0.6) }; })
+    .map(r => { const size = sizeOf(r, st); return { r, size, chars: [...r.n], runs: charRuns(r.flats, (x, y) => sc([x, y]), [...r.n].length, size, 0.38) }; })
     .sort((a, b) => {
       const ma = a.r.len >= 1500, mb = b.r.len >= 1500;
       if (ma !== mb) return ma ? -1 : 1;
@@ -285,7 +286,7 @@ function placeRoadLabels(st: PrintStyle, occ: Occupancy, box?: [number, number, 
       occ.claim(discs);
       // mask: a background stroke along the run hides the road line between characters
       g.beginPath(); run.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-      g.lineWidth = size * 1.18; g.strokeStyle = theme.halo; g.lineCap = 'round'; g.stroke();
+      g.lineWidth = size * 1.08; g.strokeStyle = theme.halo; g.lineCap = 'round'; g.stroke();
       run.forEach(([x, y], i) => { g.fillStyle = colour; g.fillText(chars[i], x, y); });
       done = true; break;
     }
@@ -302,8 +303,12 @@ export interface Callout { k: number; name: string; colour: string; cat: string 
 export function drawCallouts(target: Target, roads: Road[], st: PrintStyle, occ: Occupancy): Callout[] {
   T = target; g = target.g;
   g.setTransform(T.DPR, 0, 0, T.DPR, 0, 0);
-  const size = st.lanePt * PT, rad = size * 0.62, out: Callout[] = [];
-  const sorted = [...roads].sort((a, b) => (a.bb[0] + a.bb[2]) - (b.bb[0] + b.bb[2]));   // west → east
+  const size = st.lanePt * PT, rad = size * 0.7, out: Callout[] = [];
+  const band = (r: Road): number => {
+    const [, cy] = sc([(r.bb[0] + r.bb[2]) / 2, (r.bb[1] + r.bb[3]) / 2]);
+    return Math.round(cy / 75) * 10000 + (r.bb[0] + r.bb[2]);
+  };
+  const sorted = [...roads].sort((a, b) => band(a) - band(b));   // north-to-south bands, west → east
   for (const r of sorted) {
     const k = out.length + 1, c = CAT[r.cat], colour = textColour(c);
     const pts: Pt[] = []; for (const f of r.flats) for (let i = 0; i < f.length; i += 2) pts.push(sc([f[i], f[i + 1]]));
@@ -311,14 +316,14 @@ export function drawCallouts(target: Target, roads: Road[], st: PrintStyle, occ:
     let spot: Pt | null = null, anchor: Pt = anchors[0];
     search: for (const a of anchors) for (const d of [rad * 2.2, rad * 3.4, rad * 4.8]) for (let j = 0; j < 8; j++) {
       const ang = (j * Math.PI) / 4 - Math.PI / 2, p: Pt = [a[0] + Math.cos(ang) * d, a[1] + Math.sin(ang) * d];
-      if (inFrame(p, -rad) && occ.fits([[p[0], p[1], rad + 0.6]])) { spot = p; anchor = a; break search; }
+      if (inFrame(p, -rad) && occ.fits([[p[0], p[1], rad + 0.8]])) { spot = p; anchor = a; break search; }
     }
     const p = spot ?? anchor;
-    occ.add(p[0], p[1], rad + 0.6);
+    occ.add(p[0], p[1], rad + 0.8);
     if (spot) { g.beginPath(); g.moveTo(anchor[0], anchor[1]); g.lineTo(p[0], p[1]); g.lineWidth = 0.6; g.strokeStyle = colour; g.stroke(); }
     g.beginPath(); g.arc(p[0], p[1], rad, 0, 7); g.fillStyle = theme.markerFill; g.fill();
-    g.lineWidth = size * 0.13; g.strokeStyle = colour; g.stroke();
-    g.font = `700 ${size * 0.78}px ${st.sans}`; g.fillStyle = colour; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = size * 0.14; g.strokeStyle = colour; g.stroke();
+    g.font = `700 ${size * 0.82}px ${st.sans}`; g.fillStyle = colour; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(String(k), p[0], p[1] + size * 0.03);
     out.push({ k, name: r.n, colour, cat: r.cat });
   }

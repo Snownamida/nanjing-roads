@@ -25,7 +25,7 @@ interface Sheet {
 }
 const SANS = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif';
 const SERIF = '"Songti SC", "STSong", "Noto Serif SC", serif';
-const OLD_SOUTH: [number, number, number, number] = [118.7655, 32.0105, 118.7995, 32.0415];
+const OLD_SOUTH: [number, number, number, number] = [118.7635, 32.0088, 118.8005, 32.0418];
 
 const LANDMARKS: Landmark[] = [
   { name: '新街口', lon: 118.7789, lat: 32.0438 }, { name: '鼓楼', lon: 118.7770, lat: 32.0626 }, { name: '夫子庙', lon: 118.7836, lat: 32.0227 },
@@ -35,15 +35,18 @@ const LANDMARKS: Landmark[] = [
 ];
 // hand-placed names (positions picked by eye on the sheet)
 const COMMON: ManualLabel[] = [
-  { text: '鼓楼区', lon: 118.751, lat: 32.083, kind: 'district' },
+  { text: '鼓楼区', lon: 118.764, lat: 32.086, kind: 'district' },
   { text: '玄武区', lon: 118.812, lat: 32.089, kind: 'district' },
   { text: '秦淮区', lon: 118.800, lat: 32.006, kind: 'district' },
-  { text: '建邺区', lon: 118.7085, lat: 32.023, kind: 'district' },
+  { text: '建邺区', lon: 118.698, lat: 32.025, kind: 'district' },
   { text: '雨花台区', lon: 118.762, lat: 31.983, kind: 'district' },
-  { text: '河西：横街江河，纵路名山', lon: 118.6942, lat: 31.9835, kind: 'group' },
+  { text: '浦口区', lon: 118.712, lat: 32.104, kind: 'district' },
+  { text: '河西中南部：横街江河，纵路名山（顺长江偏转约35°）', lon: 118.704, lat: 31.9835, kind: 'group' },
   { text: '清凉山', lon: 118.7558, lat: 32.0538, kind: 'hill', gap: 0.15 },
+  { text: '狮子山', lon: 118.7465, lat: 32.0915, kind: 'hill', gap: 0.15 },
   { text: '九华山', lon: 118.8022, lat: 32.0640, kind: 'hill', gap: 0.15 },
   { text: '富贵山', lon: 118.8152, lat: 32.0608, kind: 'hill', gap: 0.15 },
+  { text: '紫金山', lon: 118.842, lat: 32.067, kind: 'hill', gap: 0.25 },
   { text: '玄武湖', lon: 118.7965, lat: 32.0745, kind: 'water', gap: 0.5, scale: 1.35 },
   { text: '莫愁湖', lon: 118.7612, lat: 32.0372, kind: 'water', gap: 0.1 },
 ];
@@ -51,33 +54,40 @@ const COMMON: ManualLabel[] = [
 const YANGTZE = (lon: number, lat: number): ManualLabel => ({ text: '长江', lon, lat, kind: 'water', angle: 129, gap: 1.6, scale: 2 });
 const SHEETS: Record<'a3' | 'a4', Sheet> = {
   a3: {
-    w: 420, h: 297, margin: 11, credits: 7, scale: 50000, centre: [118.789, 32.041],
-    style: { arterialPt: 7.2, roadPt: 6.6, lanePt: 6.2, gatePt: 7, landmarkPt: 6.8, waterPt: 8.5, districtPt: 15, groupPt: 8, line: 1, sans: SANS, serif: SERIF },
-    css: { '--h1': '30pt', '--lede': '11pt', '--small': '7pt', '--tiny': '6.3pt', '--how': '8.5pt', '--credit': '7pt' },
-    title: { left: 4, top: 36, width: 88 }, legend: { right: 4, bottom: 4 }, legendCols: [[0, 1], [2, 3, 4], [5, 6]],
+    w: 420, h: 297, margin: 12, credits: 7, scale: 50000, centre: [118.789, 32.041],
+    style: { arterialPt: 7.2, roadPt: 6.6, lanePt: 6.2, gatePt: 7, landmarkPt: 6.8, waterPt: 8.5, districtPt: 15, groupPt: 7.6, line: 1, sans: SANS, serif: SERIF },
+    css: { '--h1': '30pt', '--lede': '11pt', '--small': '7pt', '--tiny': '6.3pt', '--how': '8.2pt', '--credit': '7pt' },
+    title: { left: 4, top: 28, width: 96 }, legend: { right: 4, bottom: 4 }, legendCols: [[0, 1], [2, 3, 4], [5, 6]],
     inset: { box: { right: 4, top: 4, height: 124 }, scale: 25000, area: OLD_SOUTH },
-    how: '颜色表示路名的来源，路名沿路书写。老城南街巷密集，另见右上放大图；个别放不下名字的路标了数字，名字列在图例下方。',
+    how: '1930《首都计划》城北用省名、城中用大城市、城南用古称（中山南路原名中正路、长江路原名国府路、北京西路原名北平路）；颐和路片区以名山胜迹命名；河西顺长江偏转约 35°，横街江河、纵路名山；老城南保留明清作坊、官署、府第与营房坊巷，另见右上放大图；放不下名字的路标数字，见图例下方。',
     manual: [YANGTZE(118.705, 32.046), ...COMMON],
   },
   a4: {
-    w: 297, h: 210, margin: 9, credits: 6, scale: 70000, centre: [118.774, 32.041],
+    w: 297, h: 210, margin: 10, credits: 6, scale: 70000, centre: [118.774, 32.041],
     style: { arterialPt: 6.4, roadPt: 6, lanePt: 6, gatePt: 6.2, landmarkPt: 6.2, waterPt: 7.4, districtPt: 11, groupPt: 6.6, line: 0.85, sans: SANS, serif: SERIF },
-    css: { '--h1': '20pt', '--lede': '8pt', '--small': '6pt', '--tiny': '6pt', '--how': '6.5pt', '--credit': '6pt', '--cow': '16mm' },
-    title: { left: 3, top: 3, width: 72 }, legend: { right: 3, bottom: 3 }, legendCols: [[0, 1, 2, 3], [4, 5, 6]],
-    calloutBox: { left: 3, top: 36, width: 42 },
+    css: { '--h1': '20pt', '--lede': '8pt', '--small': '6pt', '--tiny': '6pt', '--how': '6.1pt', '--credit': '6pt', '--cow': '16mm' },
+    title: { left: 3, top: 3, width: 76 }, legend: { right: 3, bottom: 3 }, legendCols: [[0, 1, 2, 3], [4, 5, 6]],
+    calloutBox: { left: 3, top: 41, width: 42 },
     inset: { box: { right: 3, top: 3, height: 92 }, scale: 35000, area: OLD_SOUTH },
-    how: '颜色表示路名的来源，路名沿路书写。老城南另见右上放大图；放不下名字的路标了数字，名字见左侧编号表。',
-    manual: [YANGTZE(118.684, 32.004), ...COMMON.filter(m => m.kind !== 'group').map(m => m.text === '玄武区' ? { ...m, lon: 118.7995, lat: 32.0838 } : m.text === '玄武湖' ? { ...m, lat: 32.0715 } : m)],
+    how: '1930《首都计划》北省中市南古称（中山南路原中正路、长江路原国府路、北京西路原北平路）；河西顺江偏转约 35°，横江河纵名山；老城南见右上放大图；标数字的路见左表。',
+    manual: [YANGTZE(118.684, 32.004), ...COMMON.filter(m => m.kind !== 'group').map(m => m.text === '玄武区' ? { ...m, lon: 118.7995, lat: 32.0838 } : m.text === '玄武湖' ? { ...m, lat: 32.0715 } : m.text === '浦口区' ? { ...m, lon: 118.698, lat: 32.092 } : m)],
   },
 };
 const PRINT_DPI = 300, MM_PER_PX = 25.4 / 96;
 const pxPerMetre = (scale: number): number => 1000 / scale / MM_PER_PX;
 
-// print themes: the dark sheet uses a deep ink blue instead of pure black (less ink, softer); runway neutral grey
-const INK = '#121a22';
+// print themes: the dark sheet uses a deep slate ink instead of pure black (less ink, softer); runway neutral grey
+const INK = '#17212b';
 const PRINT_DARK: Theme = { ...DARK, bg: INK, halo: INK, markerFill: INK,
+  water: { fill: 'rgba(30, 102, 150, 0.42)', stroke: 'rgba(72, 174, 224, 0.45)', line: 'rgba(78, 184, 235, 0.58)' },
+  hill: { ...DARK.hill, fill: 'rgba(52, 128, 86, 0.24)' },
+  district: { ...DARK.district, stroke: 'rgba(92, 168, 186, 0.62)', label: 'rgba(155, 210, 224, 0.65)' },
   base: { minor: () => 'rgba(70,120,135,.16)', mid: 'rgba(80,140,158,.3)', major: 'rgba(110,170,188,.4)' }, runway: { body: 'rgba(150,165,175,.45)', dash: INK }, wall: { ...DARK.wall, core: INK } };
-const PRINT_LIGHT: Theme = { ...LIGHT, runway: { body: 'rgba(140,150,155,.5)', dash: '#fff' }, wall: { body: 'rgba(105,98,90,.9)', core: '#fff' } };
+const PRINT_LIGHT: Theme = { ...LIGHT,
+  water: { fill: 'rgba(105, 168, 214, 0.40)', stroke: 'rgba(56, 126, 178, 0.55)', line: 'rgba(42, 114, 172, 0.72)' },
+  hill: { ...LIGHT.hill, fill: 'rgba(105, 168, 118, 0.24)' },
+  district: { ...LIGHT.district, stroke: 'rgba(70, 105, 118, 0.65)', label: 'rgba(55, 85, 96, 0.72)' },
+  runway: { body: 'rgba(140,150,155,.5)', dash: '#fff' }, wall: { body: 'rgba(105,98,90,.92)', core: '#fff' } };
 
 const q = new URLSearchParams(location.search);
 const paperId = q.get('paper') === 'a4' ? 'a4' : 'a3';
@@ -124,7 +134,7 @@ Promise.all([map, gates, document.fonts.ready]).then(([d, g]) => {
   const inset = target($<HTMLCanvasElement>('insetMap'), ib, S.inset.scale, [(w + e) / 2, (s + n) / 2]);
   const insetOcc = new Occupancy();
   const cap = $('insetCap').getBoundingClientRect();
-  insetOcc.addRect(cap.left - ib.left - 1, cap.top - ib.top - 1, cap.right - ib.left + 1, cap.bottom - ib.top + 1);
+  insetOcc.addRect(cap.left - ib.left - 1, cap.top - ib.top - 1, cap.right - ib.left + 1, cap.bottom - ib.top + 4);
   // what the inset actually shows, outlined on the main map
   const [lw, ln] = w2ll(-inset.x / inset.s, -inset.y / inset.s), [le, ls] = w2ll((inset.W - inset.x) / inset.s, (inset.H - inset.y) / inset.s);
   const covered: [number, number, number, number] = [lw, ls, le, ln];
@@ -187,23 +197,24 @@ function buildLegend(): void {
     }
     cols.append(col);
   }
-  box.append(cols, el('p', { className: 'lg-note fit', textContent: '实线为街道；虚线为支路和巷、营、坊等小街巷。' }), el('div', { className: 'lg-sep' }));
+  box.append(cols, el('p', { className: 'lg-note fit', textContent: '实线为主次干道；虚线为支路及巷、营、坊等小街巷。' }), el('div', { className: 'lg-sep' }));
 
   const gates = el('div', { className: 'lg-row fit' }, el('span', { className: 'lg-label', textContent: '城门年代' }));
   for (const e of Object.keys(GATE_ERA) as GateEra[]) gates.append(el('span', {}, eraSym(e), GATE_ERA[e]));
-  const status: Record<GateStatus, string> = { orig: '明代原构', standing: '现存', rebuilt: '复建', gone: '已拆' };
+  const status: Record<GateStatus, string> = { orig: '明代原构', standing: '现存（近现代）', rebuilt: '复建', gone: '已拆' };
   const sts = el('div', { className: 'lg-row fit' }, el('span', { className: 'lg-label', textContent: '城门现状' }));
   for (const s of Object.keys(status) as GateStatus[]) sts.append(el('span', {}, statusSym(s), status[s]));
   box.append(gates, sts);
 
   const ink = theme.name === 'dark' ? '#f2f6f7' : '#111a1e';
+  const wallSw = sym({ width: '5mm', height: '0.25mm', background: theme.wall.core, borderTop: `0.3mm solid ${theme.wall.body}`, borderBottom: `0.3mm solid ${theme.wall.body}` });
   const base = el('div', { className: 'lg-row fit' },
-    el('span', {}, sym({ width: '5mm', borderTop: `0.75mm solid ${theme.wall.body}` }), '明城墙'),
+    el('span', {}, wallSw, '明城墙'),
     el('span', {}, sym({ width: '1.6mm', height: '1.6mm', borderRadius: '50%', background: ink }), '地标'),
     el('span', {}, sym({ width: '4mm', height: '2.4mm', background: theme.water.fill, border: `0.25mm solid ${theme.water.line}` }), '水系'),
     el('span', {}, sym({ width: '4mm', height: '2.4mm', background: theme.hill.fill, border: `0.25mm solid ${theme.hill.stroke}` }), '山体'),
     el('span', {}, sym({ width: '5mm', borderTop: `0.3mm dashed ${theme.district.stroke}` }), '区界'),
-    el('span', {}, sym({ width: '5mm', borderTop: '0.5mm solid #9b8fb0', opacity: '0.6' }), '地铁'),
+    el('span', {}, sym({ width: '5mm', borderTop: `0.45mm solid ${theme.name === 'dark' ? '#64748b' : '#8a969c'}`, opacity: '0.7' }), '地铁'),
   );
   box.append(el('div', { className: 'lg-sep' }), base);
 
@@ -225,7 +236,7 @@ function buildLegend(): void {
 
 function buildCredits(): void {
   $('credits').replaceChildren(
-    el('span', {}, el('b', { textContent: '底图' }), ' © OpenStreetMap 贡献者（ODbL），2026 年 11 月；2002 年前浦口、江浦边界 © OpenHistoricalMap（CC0）。',
+    el('span', {}, el('b', { textContent: '底图' }), ' © OpenStreetMap 贡献者（ODbL），2026 年 11 月。',
       el('b', { textContent: '　考证' }), ' 《首都干路定名图》、南京市地方志办公室、南京城墙网等。'),
     el('span', {}, 'snownamida.github.io/nanjing-roads'),
   );
