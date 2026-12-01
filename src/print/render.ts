@@ -27,8 +27,8 @@ const inFrame = ([x, y]: Pt, pad = 0): boolean => x > -pad && y > -pad && x < T.
 const dark = (): boolean => theme.name === 'dark';
 /** Print-dark colours that differ from the screen palette, to pull apart neighbours that read alike on paper. */
 const DARK_PRINT: Record<string, string> = {
-  anc: '#8c9eff', yihe: '#a78bfa', fu: '#90a4ff', drill: '#2dd4bf', gzj: '#f472b6', panju: '#e2e8f0', river: '#5c9bff',
-  scenic: '#4ade80', city2: '#e8d27a', office: '#ff5c8a', camp: '#9db8a0', craft: '#ff9233', lane: '#f7b888',
+  anc: '#8c9eff', yihe: '#a78bfa', fu: '#80cbc4', drill: '#b39ddb', gzj: '#4fc3f7', panju: '#e2e8f0', river: '#5c9bff',
+  scenic: '#7fd08a', city2: '#e8d27a', office: '#ff5c8a', camp: '#9db8a0', craft: '#ff9233', lane: '#f7b888',
 };
 export const lineColour = (c: Category): string => (dark() ? DARK_PRINT[c.id] ?? c.c : c.lc);
 export const textColour = (c: Category): string => (dark() ? DARK_PRINT[c.id] ?? c.c : darkenForPaper(c.lc, 0.26, 0.5));

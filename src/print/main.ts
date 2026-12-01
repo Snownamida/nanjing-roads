@@ -40,13 +40,13 @@ const COMMON: ManualLabel[] = [
   { text: '秦淮区', lon: 118.800, lat: 32.006, kind: 'district' },
   { text: '建邺区', lon: 118.698, lat: 32.025, kind: 'district' },
   { text: '雨花台区', lon: 118.762, lat: 31.983, kind: 'district' },
-  { text: '浦口区', lon: 118.685, lat: 32.055, kind: 'district' },
+  { text: '浦口区', lon: 118.700, lat: 32.0975, kind: 'district' },   // A3: the strip of Pukou above the title box
   { text: '河西中南部：横街江河，纵路名山（顺长江偏转约35°）', lon: 118.704, lat: 31.9835, kind: 'group' },
   { text: '清凉山', lon: 118.7558, lat: 32.0538, kind: 'hill', gap: 0.15 },
   { text: '狮子山', lon: 118.7465, lat: 32.0915, kind: 'hill', gap: 0.15 },
   { text: '九华山', lon: 118.8022, lat: 32.0640, kind: 'hill', gap: 0.15 },
   { text: '富贵山', lon: 118.8152, lat: 32.0608, kind: 'hill', gap: 0.15 },
-  { text: '紫金山', lon: 118.827, lat: 32.056, kind: 'hill', gap: 0.25 },
+  { text: '紫金山', lon: 118.819, lat: 32.0695, kind: 'hill', gap: 0.25 },   // its western slope, left of the inset
   { text: '玄武湖', lon: 118.7965, lat: 32.0745, kind: 'water', gap: 0.5, scale: 1.35 },
   { text: '莫愁湖', lon: 118.7612, lat: 32.0372, kind: 'water', gap: 0.1 },
 ];
@@ -59,7 +59,7 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
     css: { '--h1': '30pt', '--lede': '11pt', '--small': '7pt', '--tiny': '6.3pt', '--how': '8.2pt', '--credit': '7pt' },
     title: { left: 4, top: 28, width: 96 }, legend: { right: 4, bottom: 4 }, legendCols: [[0, 1], [2, 3, 4], [5, 6]],
     inset: { box: { right: 4, top: 4, height: 124 }, scale: 25000, area: OLD_SOUTH },
-    how: '1930 年《首都干路定名图》城北用省名、城中用大城市、城南用古称（中山南路原名中正路、长江路原名国府路、北京西路原名北平路）；颐和路片区以名山胜迹命名；河西中南部顺长江偏转约 35°，横街江河、纵路名山；老城南保留明清作坊、官署、府第与营房坊巷，另见右上放大图；放不下名字的路标数字，见图例下方。',
+    how: '1930 年《首都干路定名图》：城北多用省名，城中用大城市名，城南一部分用南京古称；颐和路一带取全国名山胜迹；河西中南部路网顺长江偏转约 35°，横街江河、纵路名山；老城南多明清坊巷，另见右上放大图。放不下名字的路标了数字，见图例下方。',
     manual: [YANGTZE(118.705, 32.046), ...COMMON],
   },
   a4: {
@@ -69,8 +69,8 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
     title: { left: 3, top: 3, width: 76 }, legend: { right: 3, bottom: 3 }, legendCols: [[0, 1, 2, 3], [4, 5, 6]],
     calloutBox: { left: 3, top: 43, width: 42 },
     inset: { box: { right: 3, top: 3, height: 92 }, scale: 35000, area: OLD_SOUTH },
-    how: '1930《首都干路定名图》北省中市南古称（中山南路原中正路、长江路原国府路、北京西路原北平路）；颐和路用名山胜迹；河西顺江偏转约 35°、横江纵山；老城南明清坊巷见右上放大图；标数字的路见左表。',
-    manual: [YANGTZE(118.684, 32.004), ...COMMON.filter(m => m.kind !== 'group').map(m => m.text === '玄武区' ? { ...m, lon: 118.7995, lat: 32.0838 } : m.text === '玄武湖' ? { ...m, lat: 32.0715 } : m.text === '浦口区' ? { ...m, lon: 118.685, lat: 32.055 } : m.text === '紫金山' ? { ...m, lon: 118.817, lat: 32.053 } : m)],
+    how: '1930 年定名：城北多用省名，城中用大城市名，城南一部分用古称；颐和路取名山胜迹；河西顺江偏转约 35°，横街江河、纵路名山；老城南坊巷见右上放大图，标数字的路见左表。',
+    manual: [YANGTZE(118.684, 32.004), ...COMMON.filter(m => m.kind !== 'group').map(m => m.text === '玄武区' ? { ...m, lon: 118.7995, lat: 32.0838 } : m.text === '玄武湖' ? { ...m, lat: 32.0715 } : m)].filter(m => m.text !== '浦口区' && m.text !== '紫金山'),   // on A4 the visible bit of Pukou sits under the title and number boxes, and the slope of Zijin Shan under the inset
   },
 };
 const PRINT_DPI = 300, MM_PER_PX = 25.4 / 96;
@@ -197,7 +197,7 @@ function buildLegend(): void {
     }
     cols.append(col);
   }
-  box.append(cols, el('p', { className: 'lg-note fit', textContent: '实线为主次干道；虚线为支路及巷、营、坊等小街巷。' }), el('div', { className: 'lg-sep' }));
+  box.append(cols, el('p', { className: 'lg-note fit', textContent: '实线为街道；虚线为支路及巷、营、坊等小街巷。' }), el('div', { className: 'lg-sep' }));
 
   const gates = el('div', { className: 'lg-row fit' }, el('span', { className: 'lg-label', textContent: '城门年代' }));
   for (const e of Object.keys(GATE_ERA) as GateEra[]) gates.append(el('span', {}, eraSym(e), GATE_ERA[e]));
