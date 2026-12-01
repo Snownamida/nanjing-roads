@@ -6,7 +6,7 @@ export class Occupancy {
   private cells = new Map<string, [number, number, number][]>();
   private rects: [number, number, number, number][] = [];
   /** Extra clearance between separate labels, so neighbouring names never read as one ("明瓦张府园廊"). */
-  gap = 2.2;
+  gap = 1.4;
   constructor(private cell = 24) {}
 
   /** Block a whole rectangle (overlay boxes such as the legend). */
