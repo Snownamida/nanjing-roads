@@ -46,7 +46,7 @@ const RING_NAME: Record<string, string> = { inner: '快速内环', middle: '绕�
 
 /** Draw one map (main sheet or inset) and place its labels. */
 export function renderMap(target: Target, st: PrintStyle, occ: Occupancy, opts: { manual: ManualLabel[]; landmarks: Landmark[]; insets?: InsetRef[]; priority?: Set<string>; outlinesFirst?: boolean }): MapResult {
-  T = target; g = target.g; currentInsets = opts.insets ?? [];
+  T = target; g = target.g; currentInsets = opts.insets ?? []; namedCrossings.clear();
   const P = paths(), TH = theme, s = T.s;
   const world = (): void => g.setTransform(T.DPR * s, 0, 0, T.DPR * s, T.DPR * T.x, T.DPR * T.y);
   const screen = (): void => g.setTransform(T.DPR, 0, 0, T.DPR, 0, 0);
@@ -153,7 +153,7 @@ function placeNetLabels(st: PrintStyle, occ: Occupancy): void {
     for (const run of charRuns(flats, (x, y) => sc([x, y]), [...name].length, size, 0.5)) {
       if (!run.every(p => inFrame(p, -size * 1.7))) continue;
       if (last && Math.hypot(run[0][0] - last[0], run[0][1] - last[1]) < 120) continue;   // repeats spread apart
-      const discs = run.map(([x, y]) => [x, y, size * 0.6] as [number, number, number]);
+      const discs = capped(run, size);
       if (!occ.fits(discs)) continue;
       occ.claim(discs);
       run.forEach(([x, y], i) => halo([...name][i], x, y, colour, size * 0.36));
@@ -162,8 +162,8 @@ function placeNetLabels(st: PrintStyle, occ: Occupancy): void {
     }
   };
   for (const rg of data().rings ?? []) along(RING_NAME[rg.id] ?? rg.name, rg.paths, dark() ? N.ring : '#37474f', rg.id === 'inner' ? 2 : 1);
-  // river tunnels are named at their crossing symbol
-  for (const t of data().tunnels ?? []) if (!/出入口|立交|长江隧道/.test(t.n)) along(t.n.replace(/^南京/, ''), t.paths, dark() ? N.tunnel : darkenForPaper(N.tunnel, 0.32, 0.5), 1);
+  // river tunnels are named at their crossing symbol; if that symbol is covered, the visible stretch carries the name
+  for (const t of data().tunnels ?? []) if (!/出入口|立交/.test(t.n) && !namedCrossings.has(t.n.replace(/^南京/, ''))) along(t.n.replace(/^南京/, ''), t.paths, dark() ? N.tunnel : darkenForPaper(N.tunnel, 0.32, 0.5), 1);
 }
 
 function halo(text: string, x: number, y: number, fill: string, width: number): void {
@@ -251,6 +251,7 @@ function insetCovers(x: number, y: number): boolean {
 }
 /** Gate, landmark and crossing names that found no place on the last sheet drawn (reported by the PDF script). */
 export const pointMisses: string[] = [];
+const namedCrossings = new Set<string>();
 function placePointLabels(items: PointLabel[], st: PrintStyle, occ: Occupancy): void {
   for (const it of items) {
     let ok = false;
@@ -271,7 +272,7 @@ function placePointLabels(items: PointLabel[], st: PrintStyle, occ: Occupancy): 
           g.textAlign = 'center'; g.textBaseline = 'middle';
           g.font = `${it.weight} ${big}px ${st.sans}`; halo(it.text, cx, ty, it.colour, big * 0.34);
           if (withSub) { g.font = `400 ${small}px ${st.sans}`; halo(it.sub!, cx, cy + big * 0.58, it.subColour, small * 0.32); }
-          ok = true; break search;
+          ok = true; namedCrossings.add(it.text); break search;
         }
       }
     }
@@ -325,7 +326,7 @@ function placeRiverLabels(st: PrintStyle, occ: Occupancy): void {
     if (done.has(l.n)) continue;
     for (const run of charRuns([l.pts], (x, y) => sc([x, y]), [...l.n].length, size, 0.8)) {
       if (!run.every(p => inFrame(p, -4))) continue;
-      const discs = run.map(([x, y]) => [x, y, size * 0.6] as [number, number, number]);
+      const discs = capped(run, size);
       if (!occ.fits(discs)) continue;
       occ.claim(discs);
       run.forEach(([x, y], i) => slanted([...l.n][i], x, y, colour, size * 0.3));
@@ -351,31 +352,30 @@ function placeBeside(r: Road, chars: string[], size: number, colour: string, occ
 
 function besideAt(f: number[], m: number, chars: string[], size: number, colour: string, occ: Occupancy, own: string, point = false): boolean {
   const [mx, my] = sc([f[m], f[m + 1]]);
+  // only beside a stretch of road that actually shows (not under a caption or box, not past the frame)
+  if (occ.inRect(mx, my) || !inFrame([mx, my], -1)) return false;
   const i0 = Math.max(0, m - 2), i1 = Math.min(f.length - 2, m + 2);
   const [ax, ay] = sc([f[i0], f[i0 + 1]]), [bx, by] = sc([f[i1], f[i1 + 1]]);
   let a = Math.atan2(by - ay, bx - ax);
   if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
   const steep = Math.abs(a) > Math.PI / 4, n = chars.length, step = size * 1.08;
-  const w = g.measureText(chars.join('')).width;
+  const w = g.measureText(chars.join('')).width, st2 = w / n;
   const nx = steep ? 1 : -Math.sin(a), ny = steep ? 0 : Math.cos(a);   // offset direction: across the road
   for (const k of [0, 1, -1, 1.7, -1.7, 2.5, -2.5, 3.3, -3.3]) {
     const cx = mx + nx * size * 0.95 * k, cy = my + ny * size * 0.95 * k;
-    if (steep) {
-      const pts: Pt[] = chars.map((_, i) => [cx, cy + (i - (n - 1) / 2) * step]);
-      const discs = pts.map(([x, y]) => [x, y, size * 0.6] as [number, number, number]);
-      if (!pts.every(p => inFrame(p, -size * 1.7)) || !occ.fits(discs) || (k !== 0 && !point && onOtherRoad(pts, size * 0.55, own))) continue;
-      occ.claim(discs);
-      pts.forEach(([x, y], i) => halo(chars[i], x, y, colour, size * 0.36));
-    } else {
-      const discs = labelDiscs(cx, cy, w, size, a);
-      const ex = Math.cos(a) * w / 2, ey = Math.sin(a) * w / 2;
-      if (!inFrame([cx - ex, cy - ey], -size * 1.7) || !inFrame([cx + ex, cy + ey], -size * 1.7) || !occ.fits(discs)) continue;
-      if (k !== 0 && !point && onOtherRoad(discs.map(([x, y]) => [x, y] as Pt), size * 0.55, own)) continue;
-      occ.claim(discs);
-      // upright characters stepped along the road's direction, like every other street name on the sheet
-      const n = chars.length, st2 = w / n;
-      chars.forEach((ch, i) => { const t = (i - (n - 1) / 2) * st2; halo(ch, cx + Math.cos(a) * t, cy + Math.sin(a) * t, colour, size * 0.36); });
+    // upright characters, in a column on a steep road, else stepped along the road's direction
+    const pts: Pt[] = steep ? chars.map((_, i) => [cx, cy + (i - (n - 1) / 2) * step])
+      : chars.map((_, i) => { const t = (i - (n - 1) / 2) * st2; return [cx + Math.cos(a) * t, cy + Math.sin(a) * t] as Pt; });
+    const discs = pts.map(([x, y]) => [x, y, size * 0.6] as [number, number, number]);
+    if (!pts.every(p => inFrame(p, -size * 1.7)) || !occ.fits(discs) || (!point && !occ.fits(capped(pts, size).slice(n)))) continue;
+    if (k !== 0) {
+      // never on another named road, and never with another road between the name and its own
+      if (!point && onOtherRoad(pts, size * 0.55, own)) continue;
+      const between: Pt[] = [0.35, 0.5, 0.65, 0.8].map(t => [mx + (cx - mx) * t, my + (cy - my) * t]);
+      if (Math.abs(k) > 1.8 && onOtherRoad(between, size * 0.25, own)) continue;
     }
+    occ.claim(discs);
+    pts.forEach(([x, y], i) => halo(chars[i], x, y, colour, size * 0.36));
     return true;
   }
   return false;
@@ -493,7 +493,7 @@ function placeRoadLabels(st: PrintStyle, occ: Occupancy, insets: InsetRef[], onl
       const off = shifted(run, size * 1.05 * side);
       if (!off.every(p => inFrame(p, -size * 1.7))) continue;
       const discs = capped(off, size);
-      if (!occ.fits(discs) || onOtherRoad(off, size * 0.55, r.n)) continue;
+      if (!occ.fits(discs) || onOtherRoad(off, size * 0.55, r.n) || onOtherRoad(shifted(run, size * 0.5 * side), size * 0.3, r.n)) continue;
       occ.claim(discs);
       off.forEach(([x, y], i) => halo(chars[i], x, y, colour, size * 0.36));
       done = true; break;
@@ -505,7 +505,7 @@ function placeRoadLabels(st: PrintStyle, occ: Occupancy, insets: InsetRef[], onl
       g.font = `600 ${small}px ${st.sans}`;
       for (const run of charRuns(chained(r), (x, y) => sc([x, y]), chars.length, small, 0.3)) {
         if (!run.every(p => inFrame(p, -small * 0.8))) continue;   // a street cut by the frame may run its name closer to the edge
-        const discs = capped(run, small);
+        const discs = run.map(([x, y]) => [x, y, small * 0.6] as [number, number, number]);   // the last resort skips the end caps
         if (!occ.fits(discs)) continue;
         occ.claim(discs);
         g.beginPath(); run.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));

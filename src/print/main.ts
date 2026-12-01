@@ -57,7 +57,7 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
     css: { '--h1': '24pt', '--lede': '9pt', '--small': '6.8pt', '--tiny': '6.2pt', '--how': '6.8pt', '--credit': '7pt' },
     overview: { name: '', bare: true, box: { left: 0, top: 0, right: 0, bottom: 0 }, scale: 50000, centre: [118.789, 32.041],
       manual: [YANGTZE(118.692, 31.995), ...COMMON.map(m => (m.text === '鼓楼区' ? { ...m, lon: 118.744, lat: 32.078 } : m)),
-        L('浦口区', 118.735, 32.098, 'district'), L('紫金山', 118.835, 32.066, 'hill', { gap: 0.3, scale: 1.2 })] },
+        L('浦口区', 118.735, 32.098, 'district'), L('紫金山', 118.8185, 32.0688, 'hill', { gap: 0.3, scale: 1.1 })] },
     details: [
       // south-east, left of Cangbo Gate's road
       { ...OLD_SOUTH, box: { right: 30, bottom: 4, width: 98, height: 118 }, scale: 26000, centre: [118.7835, 32.026] },
@@ -65,7 +65,7 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
       { ...YIHE, box: { left: 138, bottom: 4, width: 84, height: 66 }, scale: 29000, centre: [118.7665, 32.0635] },
       // on the river, below the title: the Presidential Palace streets, then Taiping Gate and the Ming palace's north side
       { ...XJK, name: '总统府一带', box: { left: 4, top: 49, width: 72, height: 80 }, scale: 27000, centre: [118.7920, 32.0500] },
-      { name: '太平门一带', manual: [], box: { left: 4, top: 133, width: 72, height: 73 }, scale: 32000, centre: [118.8148, 32.0530] },
+      { name: '太平门一带', manual: [L('紫金山', 118.8185, 32.0640, 'hill', { gap: 0.3 })], box: { left: 4, top: 133, width: 72, height: 73 }, scale: 32000, centre: [118.8148, 32.0530] },
     ],
     // title on the river, legend above the Zijin Shan woods
     title: { left: 4, top: 4, width: 72 }, legend: { right: 4, top: 4 }, legendCols: [[0, 1], [2, 3, 4], [5, 6]], legendBand: false,
@@ -81,9 +81,9 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
       manual: [YANGTZE(118.684, 32.004), ...COMMON.map(m => ({ 玄武区: { ...m, lon: 118.7995, lat: 32.0838 }, 玄武湖: { ...m, lat: 32.0715 }, 秦淮区: { ...m, lon: 118.790, lat: 31.996 }, 雨花台区: { ...m, lon: 118.745, lat: 31.990 } } as Record<string, ManualLabel>)[m.text] ?? m)] },
     details: [
       { ...OLD_SOUTH, box: { right: 3, top: 3, width: 77, height: 89 }, scale: 33000, centre: [118.7835, 32.026] },
-      { ...YIHE, name: '颐和路', box: { left: 139, bottom: 3, width: 48, height: 48 }, scale: 42000, centre: [118.7662, 32.0607] },
-      // one inset here for the two A3 has (③ and ④), numbered as both so the sheets agree
-      { ...XJK, no: '③④', name: '总统府—太平门', box: { right: 3, bottom: 3, width: 86, height: 80 }, scale: 44000, centre: [118.8015, 32.0560] },
+      { ...YIHE, box: { left: 139, bottom: 3, width: 48, height: 48 }, scale: 42000, centre: [118.7662, 32.0607] },
+      // one inset here for the two A3 has (③ and ④); A3's ③ is its western half
+      { ...XJK, name: '总统府—太平门', manual: [L('紫金山', 118.8185, 32.0685, 'hill', { gap: 0.3 })], box: { right: 3, bottom: 3, width: 86, height: 78 }, scale: 45000, centre: [118.8015, 32.0560] },
     ],
     title: { left: 3, top: 3, width: 54 }, legend: { left: 3, top: 34, width: 50 }, legendCols: [[0, 1, 2, 3], [4, 5, 6]], legendBand: false, crossingList: false, counts: false,
     how: '颜色表示路名来源，名字沿路书写；最密的{n}处另有放大图（①—{last}）。',
@@ -127,7 +127,8 @@ if (S.legendBand) $('legendBox').classList.add('band');
 const CIRCLED = '①②③④⑤⑥';
 function panel(d: PanelDef): HTMLElement {
   if (d.bare) { const box = el('section', { className: 'panel bare' }, el('canvas')); place(box, d.box); $('frame').prepend(box); return box; }
-  const km = d.scale <= 40000 ? 0.5 : d.scale <= 90000 ? 1 : 2;
+  // a 500 m bar where it fits in the caption; a narrow panel gets 250 m
+  const narrow = (d.box.width ?? 999) < 60, km = narrow ? 0.25 : d.scale <= 40000 ? 0.5 : d.scale <= 90000 ? 1 : 2;
   const cap = el('div', { className: 'panel-cap' }), bar = el('i', { className: 'cap-bar' });
   bar.style.width = (km * 1e6 / d.scale).toFixed(2) + 'mm';
   const no = S.details.indexOf(d), title = no >= 0 ? `${d.no ?? CIRCLED[no]} ${d.name}` : d.name;
@@ -279,8 +280,8 @@ function buildLegend(): void {
       const g = CATS[gi];
       const head = g.group.replace(/ · /g, '·'), h3 = el('h3');
       // in a narrow column a long group name breaks after its '·', never inside a word (国子监)
-      // a narrow column keeps the descriptive half of a long group name rather than breaking it
-      h3.textContent = S.counts === false && head.length > 10 && head.includes('·') ? head.split('·')[1] : head;
+      // the same group names on both sheets; a narrow column may break one only after its '·'
+      h3.textContent = head.replace('·', '·\u200b'); h3.style.wordBreak = 'keep-all';
       col.append(h3);
       for (const c of g.items) {
         const sw = el('span', { className: 'lg-sw' + (c.dash ? ' dash' : '') });
@@ -310,7 +311,7 @@ function buildLegend(): void {
     row('过江通道',
       item(svg(`<rect x="1.6" y="1.6" width="6.8" height="6.8" fill="var(--box)" stroke="${N.bridge}" stroke-width="1.3"/>`), '长江大桥'),
       item(svg(`<path d="M5 1.2 L9 8.6 L1 8.6 Z" fill="var(--box)" stroke="${N.river}" stroke-width="1.3"/>`), '过江隧道')),
-    ...(S.crossingList === false ? [] : [el('p', { className: 'lg-note fit', textContent: '全部过江通道：' + (state.data!.hubs ?? []).filter(h => h.kind !== 'hub').map(h => crossingName(h.n)).join('、') + '。图框外的只列名。' })]),
+    ...(S.crossingList === false ? [] : [el('p', { className: 'lg-note fit', textContent: '全部过江通道：' + (state.data!.hubs ?? []).filter(h => h.kind !== 'hub').map(h => crossingName(h.n)).join('、') + '。图框外或被放大图遮住的只列名。' })]),
     row('其他', item(wallSw, '明城墙'),
       item(sym({ width: '1.6mm', height: '1.6mm', borderRadius: '50%', background: ink }), '地标'),
       item(sym({ width: '4mm', height: '2.4mm', background: theme.water.fill, border: `0.25mm solid ${theme.water.line}` }), '水系'),
