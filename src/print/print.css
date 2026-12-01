@@ -33,7 +33,7 @@ body.light { --mapbg: #fff; --fg: #18252a; --dim: #46575d; --line: #b9c7cc; --ac
 .lg-title { font: 700 var(--lede)/1.2 var(--serif); margin-bottom: 1mm; }
 .lg-cols { display: flex; align-items: flex-start; gap: 5mm; }
 .lg-col { display: grid; grid-template-columns: 6mm max-content max-content; align-items: center; column-gap: 1.4mm; }
-.lg-col h3 { grid-column: 1 / -1; width: 0; min-width: 100%; margin: 1.1mm 0 0.3mm; font-size: var(--small); color: var(--accent); font-weight: 700; }
+.lg-col h3 { grid-column: 1 / -1; width: 0; min-width: 100%; text-wrap: balance; margin: 1.1mm 0 0.3mm; font-size: var(--small); color: var(--accent); font-weight: 700; }
 .lg-col h3:first-child { margin-top: 0; }
 /* rows below the columns wrap inside the columns' width instead of widening the box */
 .fit { width: 0; min-width: 100%; box-sizing: border-box; }

@@ -9,7 +9,7 @@ import type { GateEra, GateStatus, Road } from '../data/types';
 import { DARK, LIGHT, setTheme, theme, type Theme } from '../render/theme';
 import { $, el } from '../ui/dom';
 import { Occupancy } from './labels';
-import { drawCallouts, lineColour, net, renderMap, type Callout, type InsetRef, type Landmark, type MapResult, type ManualLabel, type PrintStyle, type Target } from './render';
+import { drawCallouts, lineColour, net, pointMisses, renderMap, type Callout, type InsetRef, type Landmark, type MapResult, type ManualLabel, type PrintStyle, type Target } from './render';
 
 /** Two hand-tuned sheets. URL: print.html?paper=a3|a4&theme=light|dark. `body.dataset.ready` = "1" when printable.
  *
@@ -45,9 +45,9 @@ const COMMON: ManualLabel[] = [
   L('九华山', 118.8022, 32.0640, 'hill', { gap: 0.15 }), L('富贵山', 118.8152, 32.0608, 'hill', { gap: 0.15 }),
   L('玄武湖', 118.7965, 32.0745, 'water', { gap: 0.5, scale: 1.35 }), L('莫愁湖', 118.7612, 32.0372, 'water', { gap: 0.1 }),
 ];
-const OLD_SOUTH = { name: '老城南放大图', outline: '老城南（见放大图）', centre: [118.783, 32.0258] as [number, number], manual: [] };
-const YIHE = { name: '颐和路—鼓楼放大图', outline: '颐和路一带（见下方放大图）', centre: [118.7665, 32.0615] as [number, number], manual: [] };
-const XJK = { name: '新街口—总统府放大图', outline: '新街口—总统府（见左侧放大图）', centre: [118.7895, 32.0495] as [number, number], manual: [] };
+const OLD_SOUTH = { name: '老城南', centre: [118.783, 32.0258] as [number, number], manual: [] };
+const YIHE = { name: '颐和路—鼓楼', centre: [118.7665, 32.0615] as [number, number], manual: [] };
+const XJK = { name: '城中偏东', centre: [118.7895, 32.0495] as [number, number], manual: [] };
 
 const SHEETS: Record<'a3' | 'a4', Sheet> = {
   a3: {
@@ -62,14 +62,14 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
       // south-east, left of Cangbo Gate's road
       { ...OLD_SOUTH, box: { right: 30, bottom: 3, width: 98, height: 118 }, scale: 26000, centre: [118.7835, 32.026] },
       // south of Zhonghua Gate
-      { ...YIHE, outline: '颐和路一带（见下方放大图）', box: { left: 138, bottom: 3, width: 84, height: 66 }, scale: 29000, centre: [118.7665, 32.0635] },
+      { ...YIHE, box: { left: 138, bottom: 3, width: 84, height: 66 }, scale: 29000, centre: [118.7665, 32.0635] },
       // on the river, below the title: the Presidential Palace streets, then Taiping Gate and the Ming palace's north side
-      { ...XJK, name: '总统府—梅园新村放大图', outline: '总统府一带（见左侧放大图）', box: { left: 3, top: 49, width: 72, height: 80 }, scale: 27000, centre: [118.7920, 32.0500] },
-      { name: '太平门—后宰门放大图', outline: '太平门一带（见左侧放大图）', manual: [], box: { left: 3, top: 133, width: 72, height: 73 }, scale: 32000, centre: [118.8105, 32.0530] },
+      { ...XJK, name: '总统府—梅园新村', box: { left: 3, top: 49, width: 72, height: 80 }, scale: 27000, centre: [118.7920, 32.0500] },
+      { name: '太平门—后宰门', manual: [], box: { left: 3, top: 133, width: 72, height: 73 }, scale: 32000, centre: [118.8148, 32.0530] },
     ],
     // title on the river, legend above the Zijin Shan woods
     title: { left: 3, top: 3, width: 72 }, legend: { right: 4, top: 4 }, legendCols: [[0, 1], [2, 3, 4], [5, 6]], legendBand: false,
-    how: '颜色表示路名的来源，名字沿路书写。城北多省名，城中多城市名，城南一部分用古称；颐和路取名山胜迹；河西横街江河、纵路名山；老城南多明清坊巷。最密的三处另有放大图。',
+    how: '颜色表示路名的来源，名字沿路书写。城北多省名，城中多城市名，城南一部分用古称；颐和路取名山胜迹；河西横街江河、纵路名山；老城南多明清坊巷。最密的{n}处另有放大图（①—{last}）。',
     howNumbers: '个别放不下名字的路标了数字，见图例。',
   },
   a4: {
@@ -77,19 +77,19 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
     w: 297, h: 210, margin: 10, credits: 6,
     style: { arterialPt: 6.2, roadPt: 5.8, lanePt: 5.5, gatePt: 5.9, landmarkPt: 5.9, waterPt: 7.2, districtPt: 11, groupPt: 6.4, line: 0.85, sans: SANS, serif: SERIF },
     css: { '--h1': '18pt', '--lede': '7.6pt', '--small': '5.9pt', '--tiny': '5.6pt', '--how': '5.9pt', '--credit': '6pt' },
-    overview: { name: '', bare: true, box: { left: 0, top: 0, right: 0, bottom: 0 }, scale: 65000, centre: [118.767, 32.0385],
+    overview: { name: '', bare: true, box: { left: 0, top: 0, right: 0, bottom: 0 }, scale: 65000, centre: [118.767, 32.0420],
       manual: [YANGTZE(118.684, 32.004), ...COMMON.map(m => ({ 玄武区: { ...m, lon: 118.7995, lat: 32.0838 }, 玄武湖: { ...m, lat: 32.0715 }, 秦淮区: { ...m, lon: 118.790, lat: 31.996 }, 雨花台区: { ...m, lon: 118.745, lat: 31.990 } } as Record<string, ManualLabel>)[m.text] ?? m)] },
     details: [
       { ...OLD_SOUTH, box: { right: 3, top: 3, width: 77, height: 89 }, scale: 33000, centre: [118.7835, 32.026] },
-      { ...XJK, name: '城中偏东放大图', outline: '城中偏东（见右下放大图）', box: { right: 3, bottom: 3, width: 86, height: 80 }, scale: 44000, centre: [118.8015, 32.0560] },
-      { ...YIHE, name: '颐和路放大图', outline: '颐和路一带（见下方放大图）', box: { left: 139, bottom: 3, width: 48, height: 48 }, scale: 42000, centre: [118.7662, 32.0607] },
+      { ...XJK, box: { right: 3, bottom: 3, width: 86, height: 80 }, scale: 44000, centre: [118.8015, 32.0560] },
+      { ...YIHE, name: '颐和路', box: { left: 139, bottom: 3, width: 48, height: 48 }, scale: 42000, centre: [118.7662, 32.0607] },
     ],
     title: { left: 3, top: 3, width: 54 }, legend: { left: 3, top: 34, width: 50 }, legendCols: [[0, 1, 2, 3], [4, 5, 6]], legendBand: false, crossingList: false, counts: false,
-    how: '颜色表示路名来源，名字沿路书写；最密的三处另有放大图。',
+    how: '颜色表示路名来源，名字沿路书写；最密的{n}处另有放大图（①—{last}）。',
     howNumbers: '标数字的路见图例。',
   },
 };
-const PRINT_DPI = 300, MM_PER_PX = 25.4 / 96;
+const PRINT_DPI = 600, MM_PER_PX = 25.4 / 96;
 const pxPerMetre = (scale: number): number => 1000 / scale / MM_PER_PX;
 
 // print themes: the dark sheet uses a deep slate ink instead of pure black (less ink, softer); runway neutral grey
@@ -116,17 +116,21 @@ root.setProperty('--margin', S.margin + 'mm'); root.setProperty('--credits', S.c
 for (const [k, v] of Object.entries(S.css)) root.setProperty(k, v);
 document.head.append(el('style', { textContent: `@page { size: ${paperId.toUpperCase()} landscape; margin: 0 }` }));
 const place = (box: HTMLElement, p: Box): void => { for (const [k, v] of Object.entries(p)) box.style.setProperty(k, v + 'mm'); };
+const CN = '零一二三四五六';
+S.how = S.how.replace('{n}', CN[S.details.length]).replace('{last}', '①②③④⑤⑥'[S.details.length - 1]);
 $('how').textContent = S.how;
 place($('titleBox'), S.title); place($('legendBox'), S.legend);
 if (S.legendBand) $('legendBox').classList.add('band');
 
 /** A map panel: a bordered box with its canvas and a caption carrying its name, scale and a scale bar. */
+const CIRCLED = '①②③④⑤⑥';
 function panel(d: PanelDef): HTMLElement {
   if (d.bare) { const box = el('section', { className: 'panel bare' }, el('canvas')); place(box, d.box); $('frame').prepend(box); return box; }
   const km = d.scale <= 40000 ? 0.5 : d.scale <= 90000 ? 1 : 2;
   const cap = el('div', { className: 'panel-cap' }), bar = el('i', { className: 'cap-bar' });
   bar.style.width = (km * 1e6 / d.scale).toFixed(2) + 'mm';
-  cap.append(d.name, el('span', { textContent: `1:${d.scale.toLocaleString('en-US')}` }), bar, el('span', { textContent: km < 1 ? `${km * 1000} 米` : `${km} 公里` }));
+  const no = S.details.indexOf(d), title = no >= 0 ? `${CIRCLED[no]} ${d.name}放大图` : d.name;
+  cap.append(title, el('span', { textContent: `1:${d.scale.toLocaleString('en-US')}` }), bar, el('span', { textContent: km < 1 ? `${km * 1000} 米` : `${km} 公里` }));
   const box = el('section', { className: 'box panel' }, el('canvas'), cap);
   place(box, d.box); $('frame').prepend(box);
   return box;
@@ -180,7 +184,7 @@ Promise.all([map, gates, document.fonts.ready]).then(([dd, gg]) => {
       else ({ t, res } = renderPanel(detailEls[i], d, []));
     }
     const [lw, ln] = w2ll(-t.x / t.s, -t.y / t.s), [le, ls] = w2ll((t.W - t.x) / t.s, (t.H - t.y) / t.s);
-    return { box: [lw, ls, le, ln], label: d.outline ?? d.name, named: res.placed };
+    return { box: [lw, ls, le, ln], label: `${CIRCLED[i]} ${d.name}`, named: res.placed };
   });
   const named = new Set(insets.flatMap(i => [...i.named]));
 
@@ -209,7 +213,8 @@ Promise.all([map, gates, document.fonts.ready]).then(([dd, gg]) => {
     for (const r of fails) prio.add(r.n);
     pass = renderPanel(overviewEl, S.overview, insets, prio);
   }
-  if (missing(pass.res).length > best.n) pass = renderPanel(overviewEl, S.overview, insets, best.prio);
+  pointMisses.length = 0;
+  pass = renderPanel(overviewEl, S.overview, insets, best.prio.size ? best.prio : undefined);
   const { t: main, occ, res, overlays } = pass;
   const boxes = overlays.map(o => relRect(o, orect, 0));
   // a road wholly under another box or outside the overview, or showing only a stub there, needs neither a name nor a number
@@ -226,7 +231,7 @@ Promise.all([map, gates, document.fonts.ready]).then(([dd, gg]) => {
   const total = res.placed.size + res.unplaced.length;
   (window as unknown as { labelReport: unknown }).labelReport = {
     placed: total - callouts.length - hidden, total: total - hidden, leaders: 0, missing: callouts.map(c => c.name),
-    numbered: callouts.length, inset: named.size,
+    numbered: callouts.length, inset: named.size, pointMisses: [...new Set(pointMisses)],
   };
   document.body.dataset.ready = '1';
 }).catch((err: Error) => { document.body.dataset.ready = 'error'; document.body.prepend(el('pre', { textContent: '加载失败：' + err.message })); });
@@ -313,8 +318,18 @@ function buildLegend(): void {
   const north = el('div', { className: 'north' });
   north.innerHTML = `<svg width="${paperId === 'a3' ? 12 : 9}" height="${paperId === 'a3' ? 16 : 12}" viewBox="0 0 14 18"><path d="M7 0 L13 17 L7 13 L1 17 Z" fill="currentColor"/><path d="M7 0 L7 13 L1 17 Z" fill="var(--box)" stroke="currentColor" stroke-width="0.8"/></svg>北`;
   side.append(head, el('div', { className: 'callouts fit', id: 'callouts' }),
-    el('div', { className: 'lg-foot fit' }, el('span', { className: 'lg-note', textContent: paperId === 'a3' ? '各图比例尺见其左上角；均上北下南。' : '' }), north));
+    el('div', { className: 'lg-foot fit' }, scaleBar(S.overview.scale), north));
   box.append(main, side);
+}
+
+/** The main map's scale bar (each inset carries its own in its caption). */
+function scaleBar(scale: number): HTMLElement {
+  const mmPerKm = 1e6 / scale, km = scale >= 60000 ? 3 : 4;
+  const bar = el('div', { className: 'bar' }); bar.style.width = (mmPerKm * km).toFixed(2) + 'mm';
+  for (let i = 0; i < km; i++) bar.append(el('b'));
+  const ticks = el('div', { className: 'ticks' }); ticks.style.width = bar.style.width;
+  for (let i = 0; i <= km; i++) { const t = el('span', { textContent: String(i) }); t.style.left = `${(100 * i) / km}%`; ticks.append(t); }
+  return el('div', { className: 'scalebar' }, `主图 1:${scale.toLocaleString('en-US')}（公里）；放大图比例尺见各图左上角`, bar, ticks);
 }
 
 function buildCredits(): void {

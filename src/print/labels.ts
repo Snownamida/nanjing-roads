@@ -10,6 +10,9 @@ export class Occupancy {
   /** Block a whole rectangle (overlay boxes such as the legend). */
   addRect(x0: number, y0: number, x1: number, y1: number): void { this.rects.push([x0, y0, x1, y1]); }
 
+  /** Whether a point lies under one of the blocked rectangles (an overlay box). */
+  inRect(x: number, y: number): boolean { return this.rects.some(([x0, y0, x1, y1]) => x > x0 && x < x1 && y > y0 && y < y1); }
+
   hits(x: number, y: number, r: number): boolean {
     for (const [x0, y0, x1, y1] of this.rects) if (x + r > x0 && x - r < x1 && y + r > y0 && y - r < y1) return true;
     const c = this.cell, x0 = Math.floor((x - r) / c), x1 = Math.floor((x + r) / c), y0 = Math.floor((y - r) / c), y1 = Math.floor((y + r) / c);

@@ -27,8 +27,8 @@ const inFrame = ([x, y]: Pt, pad = 0): boolean => x > -pad && y > -pad && x < T.
 const dark = (): boolean => theme.name === 'dark';
 /** Print-dark colours that differ from the screen palette, to pull apart neighbours that read alike on paper. */
 const DARK_PRINT: Record<string, string> = {
-  anc: '#8c9eff', yihe: '#a78bfa', fu: '#80cbc4', drill: '#b39ddb', gzj: '#4fc3f7', panju: '#e2e8f0', river: '#5c9bff',
-  scenic: '#7fd08a', city2: '#e8d27a', office: '#ff5c8a', camp: '#9db8a0', craft: '#ff9233', lane: '#f7b888',
+  anc: '#8c9eff', yihe: '#a78bfa', fu: '#80cbc4', drill: '#b39ddb', gzj: '#4fc3f7', panju: '#e2e8f0', river: '#5c9bff', gate: '#26c6da',
+  scenic: '#b7c98a', city2: '#e8d27a', office: '#ff5c8a', camp: '#9db8a0', craft: '#ff9233', lane: '#f7b888',
 };
 export const lineColour = (c: Category): string => (dark() ? DARK_PRINT[c.id] ?? c.c : c.lc);
 export const textColour = (c: Category): string => (dark() ? DARK_PRINT[c.id] ?? c.c : darkenForPaper(c.lc, 0.26, 0.5));
@@ -40,13 +40,13 @@ export interface MapResult { placed: Set<string>; unplaced: Road[] }
 
 /** Road network overlays: the ring roads, tunnels, interchanges and Yangtze crossings, in paper and dark colours. */
 export const net = (): { inner: string; ring: string; tunnel: string; bridge: string; river: string; hub: string } => dark()
-  ? { inner: 'rgba(150, 195, 225, 0.26)', ring: '#b8c6cc', tunnel: '#ff9d66', bridge: '#ffd166', river: '#4fc3f7', hub: '#ff8a80' }
-  : { inner: 'rgba(40, 95, 140, 0.22)', ring: '#4e5d64', tunnel: '#c0541c', bridge: '#9a6700', river: '#0277bd', hub: '#c62828' };
+  ? { inner: 'rgba(150, 195, 225, 0.34)', ring: '#b8c6cc', tunnel: '#9fb0b8', bridge: '#dfe7ea', river: '#dfe7ea', hub: '#b8c6cc' }
+  : { inner: 'rgba(40, 95, 140, 0.30)', ring: '#4e5d64', tunnel: '#5f6f76', bridge: '#263238', river: '#263238', hub: '#4e5d64' };
 const RING_NAME: Record<string, string> = { inner: '快速内环（井字形）', middle: '绕城公路', outer: '绕城高速' };
 
 /** Draw one map (main sheet or inset) and place its labels. */
 export function renderMap(target: Target, st: PrintStyle, occ: Occupancy, opts: { manual: ManualLabel[]; landmarks: Landmark[]; insets?: InsetRef[]; priority?: Set<string> }): MapResult {
-  T = target; g = target.g;
+  T = target; g = target.g; currentInsets = opts.insets ?? [];
   const P = paths(), TH = theme, s = T.s;
   const world = (): void => g.setTransform(T.DPR * s, 0, 0, T.DPR * s, T.DPR * T.x, T.DPR * T.y);
   const screen = (): void => g.setTransform(T.DPR, 0, 0, T.DPR, 0, 0);
@@ -99,16 +99,18 @@ export function renderMap(target: Target, st: PrintStyle, occ: Occupancy, opts: 
   // ---- labels, most constrained first, sharing one occupancy map
   screen();
   for (const i of opts.insets ?? []) drawOutline(i.box, i.label, st, occ);
-  // streets that found no room on an earlier pass go first, ahead even of the gate and landmark names
-  const first = opts.priority?.size ? placeRoadLabels(st, occ, opts.insets ?? [], opts.priority) : null;
+  // gate, crossing and landmark names first (they have many places to go and drop their old-name line before they give
+  // up), then the streets that found no room on an earlier pass, then everything else
   const gates = drawGateMarkers(st, occ);
   const marks = drawLandmarks(opts.landmarks, st, occ);
   const crossings = drawHubs(st, occ, ['bridge', 'tunnel']), hubs = drawHubs(st, occ, ['hub']);
   placePointLabels([...gates, ...crossings, ...marks], st, occ);
+  const first = opts.priority?.size ? placeRoadLabels(st, occ, opts.insets ?? [], opts.priority) : null;
   for (const m of opts.manual) placeManual(m, st, occ);
-  placeRiverLabels(st, occ);
   const res = placeRoadLabels(st, occ, opts.insets ?? [], undefined, first ? new Set([...first.placed, ...first.unplaced.map(r => r.n)]) : undefined);
   if (first) { for (const n of first.placed) res.placed.add(n); res.unplaced.push(...first.unplaced); }
+  // a river can carry its name anywhere along its course, so it yields the crowded stretches to the streets
+  placeRiverLabels(st, occ);
   // the network names come last: they are context, the road names are the subject
   placeNetLabels(st, occ);
   placePointLabels(hubs, st, occ);
@@ -218,29 +220,43 @@ function shape(era: GateEra, x: number, y: number, r: number): void {
 }
 
 /** Point names beside their marker: right, left, above or below, whichever is free. */
+let currentInsets: InsetRef[] = [];
+function insetCovers(x: number, y: number): boolean {
+  return currentInsets.some(i => { const [x0, y0] = sc(ll2w(i.box[0], i.box[3])), [x1, y1] = sc(ll2w(i.box[2], i.box[1])); return x > x0 && x < x1 && y > y0 && y < y1; });
+}
+/** Gate, landmark and crossing names that found no place on the last sheet drawn (reported by the PDF script). */
+export const pointMisses: string[] = [];
 function placePointLabels(items: PointLabel[], st: PrintStyle, occ: Occupancy): void {
   for (const it of items) {
+    let ok = false;
     const big = it.pt * PT, small = Math.max(big * 0.78, 5.6 * PT);
     g.font = `${it.weight} ${big}px ${st.sans}`; const w1 = g.measureText(it.text).width;
-    g.font = `400 ${small}px ${st.sans}`; const w2 = it.sub ? g.measureText(it.sub).width : 0;
-    const w = Math.max(w1, w2), h = it.sub ? big + small + 1 : big, gap = it.r + 2;
-    const spots: Pt[] = [[it.x + gap + w / 2, it.y], [it.x - gap - w / 2, it.y], [it.x, it.y - gap - h / 2], [it.x, it.y + gap + h / 2]];
-    for (const [cx, cy] of spots) {
-      const ty = cy - (it.sub ? small * 0.56 : 0);
-      const discs = [...labelDiscs(cx, ty, w1, big, 0), ...(it.sub ? labelDiscs(cx, cy + big * 0.58, w2, small, 0) : [])];
-      if (!occ.fits(discs) || !inFrame([cx - w / 2, ty], -3) || !inFrame([cx + w / 2, ty + h / 2], -3)) continue;
-      occ.claim(discs);
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = `${it.weight} ${big}px ${st.sans}`; halo(it.text, cx, ty, it.colour, big * 0.34);
-      if (it.sub) { g.font = `400 ${small}px ${st.sans}`; halo(it.sub, cx, cy + big * 0.58, it.subColour, small * 0.32); }
-      break;
+    g.font = `400 ${small}px ${st.sans}`; const w2Full = it.sub ? g.measureText(it.sub).width : 0;
+    // with its old name if possible, else the name alone; beside, above, below, then diagonal, then a step further out
+    search: for (const withSub of it.sub ? [true, false] : [false]) {
+      const w2 = withSub ? w2Full : 0, w = Math.max(w1, w2), h = withSub ? big + small + 1 : big;
+      for (const far of [1, 1.7]) {
+        const gx = (it.r + 2) * far + w / 2, gy = (it.r + 2) * far + h / 2;
+        const spots: Pt[] = [[gx, 0], [-gx, 0], [0, -gy], [0, gy], [gx, -gy], [-gx, -gy], [gx, gy], [-gx, gy]].map(([dx, dy]) => [it.x + dx, it.y + dy]);
+        for (const [cx, cy] of spots) {
+          const ty = cy - (withSub ? small * 0.56 : 0);
+          const discs = [...labelDiscs(cx, ty, w1, big, 0), ...(withSub ? labelDiscs(cx, cy + big * 0.58, w2, small, 0) : [])];
+          if (!occ.fits(discs) || !inFrame([cx - w / 2, ty], -3) || !inFrame([cx + w / 2, ty + h / 2], -3)) continue;
+          occ.claim(discs);
+          g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.font = `${it.weight} ${big}px ${st.sans}`; halo(it.text, cx, ty, it.colour, big * 0.34);
+          if (withSub) { g.font = `400 ${small}px ${st.sans}`; halo(it.sub!, cx, cy + big * 0.58, it.subColour, small * 0.32); }
+          ok = true; break search;
+        }
+      }
     }
+    if (!ok && !occ.inRect(it.x, it.y) && !insetCovers(it.x, it.y)) pointMisses.push(it.text);   // under a box, or named in an inset, is fine   // a point under a box is not on the sheet
   }
 }
 
 /** Upright characters along a straight direction, drawn whether or not they collide (hand-placed text). */
 function placeManual(m: ManualLabel, st: PrintStyle, occ: Occupancy): void {
-  const [x, y] = sc(ll2w(m.lon, m.lat));
+  let [x, y] = sc(ll2w(m.lon, m.lat));
   if (!inFrame([x, y], 40)) return;
   const pt = { water: st.waterPt, district: st.districtPt, group: st.groupPt, note: st.landmarkPt, hill: st.landmarkPt }[m.kind], size = pt * PT * (m.scale ?? 1);
   const chars = [...m.text], gap = m.gap ?? (m.kind === 'district' ? 0.9 : m.kind === 'water' ? 0.6 : 0.05), a = ((m.angle ?? 0) * Math.PI) / 180;
@@ -249,6 +265,12 @@ function placeManual(m: ManualLabel, st: PrintStyle, occ: Occupancy): void {
     : m.kind === 'group' ? (dark() ? 'rgba(235,215,170,.85)' : 'rgba(110,80,30,.9)') : m.kind === 'hill' ? (dark() ? '#8fd3a0' : '#2f6b3c') : (dark() ? '#cfdde2' : '#2e3e44');
   const font = m.kind === 'water' ? `600 ${size}px ${st.serif}` : m.kind === 'group' || m.kind === 'hill' ? `600 ${size}px ${st.serif}` : `${m.kind === 'district' ? 700 : 500} ${size}px ${st.sans}`;
   g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (m.kind === 'hill') {   // a hill name moves within its hill to the nearest free spot, or is left out — never over a gate or road name
+    const at = (dx: number, dy: number): [number, number, number][] => chars.map((_, i) => [x + dx + ux * (i * step - ((n - 1) * step) / 2), y + dy + uy * (i * step - ((n - 1) * step) / 2), size * 0.62]);
+    const spot = [[0, 0], [0, -1.5], [0, 1.5], [-2.2, 0], [2.2, 0], [-2.2, -1.5], [2.2, 1.5], [-2.2, 1.5], [2.2, -1.5]].map(([a, b]) => [a * size, b * size]).find(([dx, dy]) => occ.fits(at(dx, dy)));
+    if (!spot) return;
+    x += spot[0]; y += spot[1];
+  }
   if (m.kind === 'group') {   // a captioned note: give it a small plate so it does not float
     const len = (n - 1) * step + size, pad = size * 0.55;
     g.fillStyle = dark() ? 'rgba(18,26,34,.92)' : 'rgba(255,255,255,.94)'; g.strokeStyle = dark() ? 'rgba(232,194,122,.7)' : 'rgba(138,90,18,.6)'; g.lineWidth = 0.6;
@@ -310,7 +332,7 @@ function besideAt(f: number[], m: number, chars: string[], size: number, colour:
   const steep = Math.abs(a) > Math.PI / 4, n = chars.length, step = size * 1.08;
   const w = g.measureText(chars.join('')).width;
   const nx = steep ? 1 : -Math.sin(a), ny = steep ? 0 : Math.cos(a);   // offset direction: across the road
-  for (const k of [0, 1, -1, 1.7, -1.7]) {
+  for (const k of [0, 1, -1, 1.7, -1.7, 2.5, -2.5, 3.3, -3.3]) {
     const cx = mx + nx * size * 0.95 * k, cy = my + ny * size * 0.95 * k;
     if (steep) {
       const pts: Pt[] = chars.map((_, i) => [cx, cy + (i - (n - 1) / 2) * step]);
@@ -324,7 +346,9 @@ function besideAt(f: number[], m: number, chars: string[], size: number, colour:
       if (!inFrame([cx - ex, cy - ey], -size * 1.7) || !inFrame([cx + ex, cy + ey], -size * 1.7) || !occ.fits(discs)) continue;
       if (k !== 0 && !point && onOtherRoad(discs.map(([x, y]) => [x, y] as Pt), size * 0.55, own)) continue;
       occ.claim(discs);
-      g.save(); g.translate(cx, cy); g.rotate(a); halo(chars.join(''), 0, 0, colour, size * 0.36); g.restore();
+      // upright characters stepped along the road's direction, like every other street name on the sheet
+      const n = chars.length, st2 = w / n;
+      chars.forEach((ch, i) => { const t = (i - (n - 1) / 2) * st2; halo(ch, cx + Math.cos(a) * t, cy + Math.sin(a) * t, colour, size * 0.36); });
     }
     return true;
   }
