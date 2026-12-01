@@ -7,20 +7,19 @@
 <link rel="icon" href="data:,">
 </head>
 <body>
-<div class="sheet" id="sheet">
-  <header class="ph">
-    <div>
-      <div class="eyebrow">Nanjing · Road Name Atlas</div>
+<div class="sheet">
+  <div class="frame" id="frame">
+    <canvas id="map"></canvas>
+    <section class="box title-box" id="titleBox">
       <h1>南京路名图谱</h1>
-      <p class="sub">按命名来源给道路分组着色：民国定名、河西江河与名山、城门与明代遗存、老城南坊巷</p>
-    </div>
-    <div class="meta" id="meta"></div>
-  </header>
-  <main class="pm">
-    <div class="mapbox" id="mapbox"><canvas id="map"></canvas><div class="north" aria-label="北">N<span>▲</span></div><div class="scale" id="scale"></div></div>
-    <aside class="legend" id="legend"></aside>
-  </main>
-  <footer class="pf" id="foot"></footer>
+      <p class="lede" id="lede">一座城的路名，藏着六百年的来历</p>
+      <p class="how" id="how"></p>
+    </section>
+    <section class="box inset-box" id="insetBox"><canvas id="insetMap"></canvas><div class="inset-cap" id="insetCap"></div></section>
+    <section class="box legend-box" id="legendBox"></section>
+    <section class="box callout-box" id="calloutBox" hidden></section>
+  </div>
+  <footer class="credits" id="credits"></footer>
 </div>
 <script type="module" src="/src/print/main.ts"></script>
 </body>

@@ -12,7 +12,7 @@ nanjing-roads/
 │   ├── render/             Canvas 绘制：主流程、城门、立交与山峰、区划年代、标注避让
 │   ├── interact/           输入（鼠标、触控、触控板）、命中判定、悬停卡片
 │   ├── ui/                 面板、搜索、图例、存疑清单、区划年代、导航与图层切换
-│   ├── print/              打印版：按纸张排版、300 dpi 绘制地图、图例与比例尺
+│   ├── print/              打印版：A3/A4 手工版面、路名排布（labels.ts）、地图与放大图绘制（render.ts）
 │   └── styles/main.css
 ├── public/data/            页面读取的数据（构建时原样复制）
 ├── scripts/make-pdfs.mjs   用无头 Chrome（DevTools 协议）把打印版导出成 PDF

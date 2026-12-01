@@ -51,6 +51,8 @@ try {
       if (ready === 'error') throw new Error(`${s.file}: page failed to load data`);
     }
     if (ready !== '1') throw new Error(`${s.file}: timed out`);
+    const rep = (await send('Runtime.evaluate', { expression: 'JSON.stringify(window.labelReport || null)', returnByValue: true })).result.value;
+    if (rep && rep !== 'null') { const r = JSON.parse(rep); console.log(`  ${s.file}: 路名 ${r.placed}/${r.total}` + (r.missing.length ? `，未标：${r.missing.join('、')}` : '')); }
     const { data } = await send('Page.printToPDF', { preferCSSPageSize: true, printBackground: true, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 });
     writeFileSync(join(OUT, s.file), Buffer.from(data, 'base64'));
     console.log('wrote', join(OUT, s.file));

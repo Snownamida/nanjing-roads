@@ -1,129 +1,223 @@
 import './print.css';
 import { CATS } from '../config/categories';
 import { GATE_ERA } from '../config/gates';
-import { LAYERS } from '../config/layers';
-import { byLineOrder, lineLabel } from '../core/metro';
 import { state } from '../core/state';
-import { fitBox, layout, view, viewport } from '../core/view';
+import { ll2w, w2ll } from '../core/view';
 import { loadAll } from '../data/load';
 import { prepare } from '../data/prepare';
 import type { GateEra, GateStatus } from '../data/types';
-import { canvas, font, renderOpts } from '../render/canvas';
-import { draw } from '../render/draw';
-import { DARK, LIGHT, setTheme, theme } from '../render/theme';
+import { DARK, LIGHT, setTheme, theme, type Theme } from '../render/theme';
 import { $, el } from '../ui/dom';
+import { Occupancy } from './labels';
+import { drawCallouts, lineColour, renderMap, type Landmark, type ManualLabel, type PrintStyle, type Target } from './render';
 
-/** Print sheet for A4 / A3 landscape, dark or light. URL: print.html?paper=a3&theme=light.
- *  The map is drawn at 300 dpi; `document.body.dataset.ready` turns "1" once it is safe to print. */
-interface Paper { w: number; h: number; margin: number; gap: number; map: number; fs: number; cols: number; labelScale: number; box: [number, number, number, number]; roadNames: boolean }
-const PAPERS: Record<'a4' | 'a3', Paper> = {
-  a4: { w: 297, h: 210, margin: 7, gap: 3, map: 166, fs: 2.15, cols: 2, labelScale: 0.62, box: [118.685, 31.955, 118.9, 32.135], roadNames: false },
-  a3: { w: 420, h: 297, margin: 10, gap: 4, map: 240, fs: 2.45, cols: 2, labelScale: 0.78, box: [118.665, 31.945, 118.915, 32.145], roadNames: true },
+/** Two hand-tuned sheets. URL: print.html?paper=a3|a4&theme=light|dark. `body.dataset.ready` = "1" when printable.
+ *  Every position here is chosen by eye for that paper; the map is drawn at a round scale around a fixed centre. */
+type Box = Partial<Record<'left' | 'top' | 'right' | 'bottom' | 'width' | 'height', number>>;
+interface Sheet {
+  w: number; h: number; margin: number; credits: number;
+  scale: number; centre: [number, number];
+  style: PrintStyle; css: Record<string, string>;
+  title: Box; legend: Box; calloutBox?: Box; how: string;
+  inset: { box: Box; scale: number; area: [number, number, number, number] };   // area = [w, s, e, n]
+  manual: ManualLabel[];
+}
+const SANS = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif';
+const SERIF = '"Songti SC", "STSong", "Noto Serif SC", serif';
+const OLD_SOUTH: [number, number, number, number] = [118.7655, 32.0105, 118.7995, 32.0415];
+
+const LANDMARKS: Landmark[] = [
+  { name: '新街口', lon: 118.7789, lat: 32.0438 }, { name: '鼓楼', lon: 118.7770, lat: 32.0626 }, { name: '夫子庙', lon: 118.7836, lat: 32.0227 },
+  { name: '总统府', lon: 118.7923, lat: 32.0462 }, { name: '鸡鸣寺', lon: 118.7903, lat: 32.0612 }, { name: '南京站', lon: 118.7913, lat: 32.0890 },
+  { name: '明孝陵', lon: 118.8347, lat: 32.0621 }, { name: '中山陵', lon: 118.8484, lat: 32.0614 }, { name: '南京博物院', lon: 118.8193, lat: 32.0430 },
+  { name: '阅江楼', lon: 118.7413, lat: 32.0961 },
+];
+// hand-placed names (positions picked by eye on the sheet)
+const COMMON: ManualLabel[] = [
+  { text: '鼓楼区', lon: 118.751, lat: 32.083, kind: 'district' },
+  { text: '玄武区', lon: 118.812, lat: 32.089, kind: 'district' },
+  { text: '秦淮区', lon: 118.800, lat: 32.006, kind: 'district' },
+  { text: '建邺区', lon: 118.7085, lat: 32.023, kind: 'district' },
+  { text: '雨花台区', lon: 118.762, lat: 31.983, kind: 'district' },
+  { text: '河西：横街江河，纵路名山', lon: 118.6942, lat: 31.9835, kind: 'group' },
+  { text: '清凉山', lon: 118.7558, lat: 32.0538, kind: 'hill', gap: 0.15 },
+  { text: '九华山', lon: 118.8022, lat: 32.0640, kind: 'hill', gap: 0.15 },
+  { text: '富贵山', lon: 118.8152, lat: 32.0608, kind: 'hill', gap: 0.15 },
+  { text: '玄武湖', lon: 118.7965, lat: 32.0745, kind: 'water', gap: 0.5, scale: 1.35 },
+  { text: '莫愁湖', lon: 118.7612, lat: 32.0372, kind: 'water', gap: 0.1 },
+];
+
+const YANGTZE = (lon: number, lat: number): ManualLabel => ({ text: '长江', lon, lat, kind: 'water', angle: 129, gap: 1.6, scale: 2 });
+const SHEETS: Record<'a3' | 'a4', Sheet> = {
+  a3: {
+    w: 420, h: 297, margin: 11, credits: 7, scale: 50000, centre: [118.789, 32.041],
+    style: { arterialPt: 7.2, roadPt: 6.6, lanePt: 6.2, gatePt: 7, landmarkPt: 6.8, waterPt: 8.5, districtPt: 15, groupPt: 8, line: 1, sans: SANS, serif: SERIF },
+    css: { '--h1': '30pt', '--lede': '11pt', '--small': '7pt', '--tiny': '6.3pt', '--lgcols': '2', '--cocols': '5', '--how': '8.5pt', '--credit': '7pt' },
+    title: { left: 4, top: 36, width: 88 }, legend: { right: 4, bottom: 4, width: 132 },
+    inset: { box: { right: 4, top: 4, width: 132, height: 124 }, scale: 25000, area: OLD_SOUTH },
+    how: '颜色表示路名的来源，路名沿路书写。老城南街巷密集，另见右上放大图；个别放不下名字的路标了数字，名字列在图例下方。',
+    manual: [YANGTZE(118.705, 32.046), ...COMMON],
+  },
+  a4: {
+    w: 297, h: 210, margin: 9, credits: 6, scale: 70000, centre: [118.774, 32.041],
+    style: { arterialPt: 6.4, roadPt: 6, lanePt: 6, gatePt: 6.2, landmarkPt: 6.2, waterPt: 7.4, districtPt: 11, groupPt: 6.6, line: 0.85, sans: SANS, serif: SERIF },
+    css: { '--h1': '20pt', '--lede': '8pt', '--small': '6pt', '--tiny': '6pt', '--lgcols': '2', '--cocols': '2', '--how': '6.5pt', '--credit': '6pt' },
+    title: { left: 3, top: 3, width: 72 }, legend: { right: 3, bottom: 3, width: 86 },
+    calloutBox: { left: 3, top: 36, width: 42, height: 80 },
+    inset: { box: { right: 3, top: 3, width: 86, height: 92 }, scale: 35000, area: OLD_SOUTH },
+    how: '颜色表示路名的来源，路名沿路书写。老城南另见右上放大图；放不下名字的路标了数字，名字见左侧编号表。',
+    manual: [YANGTZE(118.684, 32.004), ...COMMON.filter(m => m.kind !== 'group').map(m => m.text === '玄武区' ? { ...m, lon: 118.7995, lat: 32.0838 } : m.text === '玄武湖' ? { ...m, lat: 32.0715 } : m)],
+  },
 };
-const PRINT_DPI = 300;
-const PRINT_LAYERS = new Set(['roads', 'water', 'terrain', 'metro', 'wall', 'gates', 'dist', 'fill', 'labels']);
-const MM_PER_PX = 25.4 / 96;
+const PRINT_DPI = 300, MM_PER_PX = 25.4 / 96;
+const pxPerMetre = (scale: number): number => 1000 / scale / MM_PER_PX;
+
+// print themes: the dark sheet uses a deep ink blue instead of pure black (less ink, softer); runway neutral grey
+const INK = '#121a22';
+const PRINT_DARK: Theme = { ...DARK, bg: INK, halo: INK, markerFill: INK,
+  base: { minor: () => 'rgba(70,120,135,.16)', mid: 'rgba(80,140,158,.3)', major: 'rgba(110,170,188,.4)' }, runway: { body: 'rgba(150,165,175,.45)', dash: INK }, wall: { ...DARK.wall, core: INK } };
+const PRINT_LIGHT: Theme = { ...LIGHT, runway: { body: 'rgba(140,150,155,.5)', dash: '#fff' }, wall: { body: 'rgba(105,98,90,.9)', core: '#fff' } };
 
 const q = new URLSearchParams(location.search);
 const paperId = q.get('paper') === 'a4' ? 'a4' : 'a3';
-const paper = PAPERS[paperId];
-const T = q.get('theme') === 'dark' ? DARK : LIGHT;
-setTheme(T);
-document.body.className = T.name;
-
-// page geometry
+const S = SHEETS[paperId];
+setTheme(q.get('theme') === 'dark' ? PRINT_DARK : PRINT_LIGHT);
+document.body.className = theme.name;
 const root = document.documentElement.style;
-root.setProperty('--pw', paper.w + 'mm'); root.setProperty('--ph', paper.h + 'mm');
-root.setProperty('--margin', paper.margin + 'mm'); root.setProperty('--gap', paper.gap + 'mm');
-root.setProperty('--map', paper.map + 'mm'); root.setProperty('--fs', paper.fs + 'mm'); root.setProperty('--cols', String(paper.cols));
+root.setProperty('--pw', S.w + 'mm'); root.setProperty('--ph', S.h + 'mm');
+root.setProperty('--margin', S.margin + 'mm'); root.setProperty('--credits', S.credits + 'mm');
+for (const [k, v] of Object.entries(S.css)) root.setProperty(k, v);
 document.head.append(el('style', { textContent: `@page { size: ${paperId.toUpperCase()} landscape; margin: 0 }` }));
+const place = (box: HTMLElement, p: Box): void => { for (const [k, v] of Object.entries(p)) box.style.setProperty(k, v + 'mm'); };
+$('how').textContent = S.how;
+if (S.calloutBox) { $('calloutBox').hidden = false; place($('calloutBox'), S.calloutBox); }
+place($('titleBox'), S.title); place($('legendBox'), S.legend); place($('insetBox'), S.inset.box);
+{
+  const bar = el('i', { className: 'cap-bar' }); bar.style.width = (500 * 1000 / S.inset.scale).toFixed(2) + 'mm';
+  $('insetCap').append('老城南放大图', el('span', { textContent: `1:${S.inset.scale.toLocaleString('en-US')}（主图的 ${(S.scale / S.inset.scale).toFixed(1).replace(/\.0$/, '')} 倍）` }), bar, el('span', { textContent: '500 米' }));
+}
 
-for (const l of LAYERS) state.layerOn[l.id] = PRINT_LAYERS.has(l.id);
-renderOpts.print = true;
-font.scale = paper.labelScale;
-layout.inset = 0;
+/** Size a canvas to its box at 300 dpi and return a render target centred on lon/lat at the given scale. */
+function target(canvas: HTMLCanvasElement, box: DOMRect, scale: number, centre: [number, number]): Target {
+  const DPR = PRINT_DPI / 96, s = pxPerMetre(scale);
+  canvas.width = Math.round(box.width * DPR); canvas.height = Math.round(box.height * DPR);
+  const [cx, cy] = ll2w(centre[0], centre[1]);
+  return { g: canvas.getContext('2d')!, W: box.width, H: box.height, DPR, s, x: box.width / 2 - cx * s, y: box.height / 2 - cy * s };
+}
+const relRect = (id: string, frame: DOMRect, pad = 1.5): [number, number, number, number] => {
+  const r = $(id).getBoundingClientRect();
+  return [r.left - frame.left - pad, r.top - frame.top - pad, r.right - frame.left + pad, r.bottom - frame.top + pad];
+};
 
 const { map, gates } = loadAll();
 Promise.all([map, gates, document.fonts.ready]).then(([d, g]) => {
   state.data = d; state.paths = prepare(d); state.gates = g;
-  font.body = getComputedStyle(document.documentElement).getPropertyValue('--f-body');
-
-  const box = $('mapbox').getBoundingClientRect();
-  viewport.W = box.width; viewport.H = box.height; viewport.DPR = PRINT_DPI / 96;
-  canvas.width = Math.round(box.width * viewport.DPR); canvas.height = Math.round(box.height * viewport.DPR);
-  fitBox(paper.box, { padTop: 0, padBottom: 0 });
-  draw();
-
-  buildScale();
   buildLegend();
-  buildFooter();
+  buildCredits();
+  const frame = $('frame').getBoundingClientRect();
+
+  // 1) the inset first: whatever it names needs no number on the main map
+  const ib = $('insetBox').getBoundingClientRect(), [w, s, e, n] = S.inset.area;
+  const inset = target($<HTMLCanvasElement>('insetMap'), ib, S.inset.scale, [(w + e) / 2, (s + n) / 2]);
+  const insetOcc = new Occupancy();
+  const cap = $('insetCap').getBoundingClientRect();
+  insetOcc.addRect(cap.left - ib.left - 1, cap.top - ib.top - 1, cap.right - ib.left + 1, cap.bottom - ib.top + 1);
+  // what the inset actually shows, outlined on the main map
+  const [lw, ln] = w2ll(-inset.x / inset.s, -inset.y / inset.s), [le, ls] = w2ll((inset.W - inset.x) / inset.s, (inset.H - inset.y) / inset.s);
+  const covered: [number, number, number, number] = [lw, ls, le, ln];
+  const insetRes = renderMap(inset, S.style, insetOcc, { manual: [], landmarks: LANDMARKS });
+
+  // 2) the main map, with the overlay boxes blocked out
+  const main = target($<HTMLCanvasElement>('map'), frame, S.scale, S.centre);
+  const occ = new Occupancy();
+  for (const id of ['titleBox', 'legendBox', 'insetBox', ...(S.calloutBox ? ['calloutBox'] : [])]) occ.addRect(...relRect(id, frame));
+  const mainRes = renderMap(main, S.style, occ, { manual: S.manual, landmarks: LANDMARKS, outline: covered, namedInInset: insetRes.placed });
+
+  // 3) numbers only for roads named on neither map
+  const left = mainRes.unplaced.filter(r => !insetRes.placed.has(r.n));
+  const callouts = drawCallouts(main, left, S.style, occ);
+  const list = $('callouts');
+  if (callouts.length) {
+    $('calloutHead').hidden = false;
+    for (const c of callouts) { const b = el('b', { textContent: String(c.k) }); b.style.color = c.colour; list.append(el('span', {}, b, c.name)); }
+  }
+  if (S.calloutBox) $('calloutBox').style.height = 'auto';   // shrink to its list (the map already kept clear of the full box)
+  const total = mainRes.placed.size + mainRes.unplaced.length;
+  (window as unknown as { labelReport: unknown }).labelReport = {
+    placed: total - left.length, total, missing: left.filter(r => !callouts.some(c => c.name === r.n)).map(r => r.n),
+    numbered: callouts.length, inset: insetRes.placed.size,
+  };
   document.body.dataset.ready = '1';
 }).catch((err: Error) => { document.body.dataset.ready = 'error'; document.body.prepend(el('pre', { textContent: '加载失败：' + err.message })); });
 
-/** 1:N scale and a scale bar on the map. */
-function buildScale(): void {
-  const mmPerMetre = view.s * MM_PER_PX;
-  const denom = Math.round(1000 / mmPerMetre / 500) * 500;
-  const len = [500, 1000, 2000, 5000].find(m => m * mmPerMetre >= 15) ?? 5000;
-  const bar = el('i'); bar.style.width = (len * mmPerMetre).toFixed(2) + 'mm';
-  $('scale').replaceChildren(`${len >= 1000 ? len / 1000 + ' km' : len + ' m'}`, bar);
-  $('meta').replaceChildren(
-    `比例尺 1 : ${denom.toLocaleString('en-US')}`, el('br'),
-    `${paperId.toUpperCase()} 横向 · ${T.name === 'dark' ? '深色' : '浅色'}版`, el('br'),
-    '数据取于 2026-11-30',
-  );
+const sym = (css: Partial<CSSStyleDeclaration>): HTMLElement => { const i = el('i'); Object.assign(i.style, css); return i; };
+
+/** Era → outline shape only; status → filled swatch. The two encodings never share a symbol. */
+function eraSym(era: GateEra): HTMLElement {
+  const shape: Partial<CSSStyleDeclaration> = era === 'ming' ? { transform: 'rotate(45deg)', width: '1.7mm', height: '1.7mm' }
+    : era === 'late' ? { width: '1.9mm', height: '1.9mm' } : { width: '2.1mm', height: '2.1mm', borderRadius: '50%' };
+  return sym({ ...shape, border: '0.3mm solid var(--fg)' });
 }
-
-const sym = (css: Partial<CSSStyleDeclaration>, text = ''): HTMLElement => { const i = el('i', { textContent: text }); Object.assign(i.style, css); return i; };
-const line = (c: string, w = 0.7, dash = false): HTMLElement => sym({ width: '5mm', height: '0', borderTop: `${w}mm ${dash ? 'dashed' : 'solid'} ${c}` });
-const swatch = (c: string): HTMLElement => sym({ width: '4.5mm', height: '2.6mm', background: c });
-
-function gateSym(era: GateEra, st: GateStatus): HTMLElement {
+function statusSym(st: GateStatus): HTMLElement {
   const c = theme.gate[st];
-  const shape: Partial<CSSStyleDeclaration> = era === 'ming' ? { transform: 'rotate(45deg)', width: '1.8mm', height: '1.8mm' }
-    : era === 'late' ? { width: '2mm', height: '2mm' } : { width: '2.2mm', height: '2.2mm', borderRadius: '50%' };
-  return sym({ ...shape, background: c.fill ?? 'transparent', border: `0.3mm ${st === 'gone' ? 'dashed' : 'solid'} ${c.stroke}` });
+  return sym({ width: '3.2mm', height: '1.8mm', background: c.fill ?? 'transparent', border: `0.3mm ${st === 'gone' ? 'dashed' : 'solid'} ${c.stroke}` });
 }
 
 function buildLegend(): void {
-  const legend = $('legend'), roads = state.paths!.roads;
+  const roads = state.paths!.roads, box = $('legendBox');
+  box.append(el('div', { className: 'lg-title', textContent: '路名的来历' }));
+  const cols = el('div', { className: 'lg-cols' });
   for (const g of CATS) {
-    const grp = el('section', { className: 'lg-group' }, el('h2', { textContent: g.group }));
+    const grp = el('div', { className: 'lg-group' }, el('h3', { textContent: g.group.replace(/ · /g, '·') }));
     for (const c of g.items) {
-      const list = roads.filter(r => r.cat === c.id).sort((a, b) => a.n.localeCompare(b.n, 'zh'));
       const sw = el('span', { className: 'lg-sw' + (c.dash ? ' dash' : '') });
-      sw.style.borderTopColor = theme.catColour(c.c);
-      const row = el('div', { className: 'lg-cat' }, sw, el('span', { className: 'lg-name', textContent: c.name }), el('span', { className: 'lg-cnt', textContent: `${list.length} 条` }));
-      if (paper.roadNames) row.append(el('span', { className: 'lg-roads', textContent: list.map(r => r.n).join('、') }));
-      grp.append(row);
+      sw.style.borderTopColor = lineColour(c);
+      const name = el('span', { textContent: c.name.replace(/ · /g, '·') });
+      grp.append(el('div', { className: 'lg-item' }, sw, name, el('span', { className: 'lg-n', textContent: `${roads.filter(r => r.cat === c.id).length} 条` })));
     }
-    legend.append(grp);
+    cols.append(grp);
   }
+  box.append(cols, el('p', { className: 'lg-note', textContent: '实线为街道；虚线为支路和巷、营、坊等小街巷。' }), el('div', { className: 'lg-sep' }));
 
-  const gk = el('div', { className: 'lg-key' });
-  for (const e of Object.keys(GATE_ERA) as GateEra[]) gk.append(gateSym(e, 'standing'), el('span', { textContent: GATE_ERA[e] }));
-  const statusName: Record<GateStatus, string> = { orig: '现存明代原构', standing: '现存（近代改建或新辟）', rebuilt: '拆后复建', gone: '已拆，仅存地名' };
-  for (const s of Object.keys(statusName) as GateStatus[]) gk.append(gateSym('late', s), el('span', { textContent: statusName[s] }));
-  legend.append(el('section', { className: 'lg-group' }, el('h2', { textContent: '明城墙城门（形状 = 年代，填色 = 现状）' }), gk));
+  const gates = el('div', { className: 'lg-row' }, el('span', { className: 'lg-label', textContent: '城门年代' }));
+  for (const e of Object.keys(GATE_ERA) as GateEra[]) gates.append(el('span', {}, eraSym(e), GATE_ERA[e]));
+  const status: Record<GateStatus, string> = { orig: '明代原构', standing: '现存', rebuilt: '复建', gone: '已拆' };
+  const sts = el('div', { className: 'lg-row' }, el('span', { className: 'lg-label', textContent: '城门现状' }));
+  for (const s of Object.keys(status) as GateStatus[]) sts.append(el('span', {}, statusSym(s), status[s]));
+  box.append(gates, sts);
 
-  const bk = el('div', { className: 'lg-key' },
-    line(theme.wall.body, 0.9), el('span', { textContent: '明城墙（现存段）' }),
-    swatch(theme.water.fill), el('span', { textContent: '水系' }),
-    swatch(theme.hill.fill), el('span', { textContent: '山体' }),
-    line(theme.runway.body, 1), el('span', { textContent: '大校场机场跑道' }),
-    line(theme.district.stroke, 0.3, true), el('span', { textContent: '区界（2013 年至今）' }),
+  const ink = theme.name === 'dark' ? '#f2f6f7' : '#111a1e';
+  const base = el('div', { className: 'lg-row' },
+    el('span', {}, sym({ width: '5mm', borderTop: `0.75mm solid ${theme.wall.body}` }), '明城墙'),
+    el('span', {}, sym({ width: '1.6mm', height: '1.6mm', borderRadius: '50%', background: ink }), '地标'),
+    el('span', {}, sym({ width: '4mm', height: '2.4mm', background: theme.water.fill, border: `0.25mm solid ${theme.water.line}` }), '水系'),
+    el('span', {}, sym({ width: '4mm', height: '2.4mm', background: theme.hill.fill, border: `0.25mm solid ${theme.hill.stroke}` }), '山体'),
+    el('span', {}, sym({ width: '5mm', borderTop: `0.3mm dashed ${theme.district.stroke}` }), '区界'),
+    el('span', {}, sym({ width: '5mm', borderTop: '0.5mm solid #9b8fb0', opacity: '0.6' }), '地铁'),
   );
-  const chips = el('div', { className: 'lg-chips' });
-  for (const m of [...state.data!.metro].sort(byLineOrder)) { const c = el('span', { textContent: lineLabel(m, true) }); c.style.background = m.colour; chips.append(c); }
-  bk.append(line(theme.base.major, 0.3), el('span', {}, '地铁（官方线路色）', chips));
-  legend.append(el('section', { className: 'lg-group' }, el('h2', { textContent: '底图' }), bk));
+  box.append(el('div', { className: 'lg-sep' }), base);
+
+  const head = el('div', {}, el('div', { className: 'lg-sep' }), el('div', { className: 'lg-label', textContent: '图上编号的路' }));
+  head.id = 'calloutHead'; head.hidden = true;
+  (S.calloutBox ? $('calloutBox') : box).append(head, el('div', { className: 'callouts', id: 'callouts' }));
+  if (S.calloutBox) head.firstElementChild!.remove();
+
+  const mmPerKm = 1e6 / S.scale, km = S.scale >= 60000 ? 4 : 5;
+  const bar = el('div', { className: 'bar' }); bar.style.width = (mmPerKm * km).toFixed(2) + 'mm';
+  for (let i = 0; i < km; i++) bar.append(el('b'));
+  const ticks = el('div', { className: 'ticks' }); ticks.style.width = bar.style.width;
+  for (let i = 0; i <= km; i++) { const t = el('span', { textContent: String(i) }); t.style.left = `${(100 * i) / km}%`; ticks.append(t); }
+  ticks.append(el('em', { textContent: '公里' }));
+  const scale = el('div', { className: 'scalebar' }, `比例尺 1:${S.scale.toLocaleString('en-US')}`, bar, ticks);
+  const north = el('div', { className: 'north' });
+  north.innerHTML = `<svg width="${paperId === 'a3' ? 13 : 10}" height="${paperId === 'a3' ? 17 : 13}" viewBox="0 0 14 18"><path d="M7 0 L13 17 L7 13 L1 17 Z" fill="currentColor"/><path d="M7 0 L7 13 L1 17 Z" fill="var(--box)" stroke="currentColor" stroke-width="0.8"/></svg>北`;
+  box.append(el('div', { className: 'lg-foot' }, scale, north));
 }
 
-function buildFooter(): void {
-  $('foot').replaceChildren(
-    el('b', { textContent: '数据来源 ' }),
-    '底图 © OpenStreetMap 贡献者（ODbL），2026-11-30 获取；2002 年前浦口区、江浦县边界 © OpenHistoricalMap（CC0）。',
-    '道路分类与考证依据：《首都干路定名图》、南京市地方志办公室、维基百科、南京城墙网等，逐条出处见项目 docs/research/。',
-    el('b', { textContent: ' 网页版 ' }), 'snownamida.github.io/nanjing-roads（可悬停查看每条路的考证注记与存疑清单）',
+function buildCredits(): void {
+  $('credits').replaceChildren(
+    el('span', {}, el('b', { textContent: '底图' }), ' © OpenStreetMap 贡献者（ODbL），2026 年 11 月；2002 年前浦口、江浦边界 © OpenHistoricalMap（CC0）。',
+      el('b', { textContent: '　考证' }), ' 《首都干路定名图》、南京市地方志办公室、南京城墙网等。'),
+    el('span', {}, 'snownamida.github.io/nanjing-roads'),
   );
 }

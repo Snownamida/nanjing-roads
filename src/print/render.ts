@@ -1,0 +1,326 @@
+import { CAT, type Category } from '../config/categories';
+import { distColor } from '../config/style';
+import { data, paths, state } from '../core/state';
+import { ll2w } from '../core/view';
+import type { GateEra, Pt, Road } from '../data/types';
+import { darkenForPaper, theme } from '../render/theme';
+import { charRuns, cumulative, labelDiscs, Occupancy, pointAt } from './labels';
+
+/** Font sizes in pt, line widths in CSS px (1 px = 0.2646 mm). */
+export interface PrintStyle {
+  arterialPt: number; roadPt: number; lanePt: number; gatePt: number; landmarkPt: number; waterPt: number; districtPt: number; groupPt: number;
+  line: number; sans: string; serif: string;
+}
+/** Hand-placed text: water names, district names, group captions. Angle in degrees (0 = horizontal), characters upright. */
+export interface ManualLabel { text: string; lon: number; lat: number; kind: 'water' | 'district' | 'group' | 'note' | 'hill'; angle?: number; gap?: number; scale?: number }
+export interface Landmark { name: string; lon: number; lat: number }
+/** Where and how big one map is drawn: canvas context, size in CSS px, world→screen transform. */
+export interface Target { g: CanvasRenderingContext2D; W: number; H: number; DPR: number; s: number; x: number; y: number }
+
+const PT = 96 / 72;   // CSS px per pt
+let g: CanvasRenderingContext2D;
+let T: Target;
+const sc = (p: Pt): Pt => [p[0] * T.s + T.x, p[1] * T.s + T.y];
+const inFrame = ([x, y]: Pt, pad = 0): boolean => x > -pad && y > -pad && x < T.W + pad && y < T.H + pad;
+
+/** Colours: lines use the hand-picked paper colour on white; text a touch darker still so small type keeps contrast. */
+const dark = (): boolean => theme.name === 'dark';
+/** Print-dark colours that differ from the screen palette, to pull apart neighbours that read alike on paper. */
+const DARK_PRINT: Record<string, string> = {
+  anc: '#8c9eff', yihe: '#d58cff', fu: '#80cbc4', drill: '#b39ddb', gzj: '#4fc3f7', panju: '#ffffff', river: '#5c9bff',
+  scenic: '#7fd08a', city2: '#e8d27a', office: '#ff6f91', camp: '#c8b8a6',
+};
+export const lineColour = (c: Category): string => (dark() ? DARK_PRINT[c.id] ?? c.c : c.lc);
+export const textColour = (c: Category): string => (dark() ? DARK_PRINT[c.id] ?? c.c : darkenForPaper(c.lc, 0.26, 0.5));
+
+export interface MapResult { placed: Set<string>; unplaced: Road[] }
+
+/** Draw one map (main sheet or inset) and place its labels. */
+export function renderMap(target: Target, st: PrintStyle, occ: Occupancy, opts: { manual: ManualLabel[]; landmarks: Landmark[]; outline?: [number, number, number, number]; namedInInset?: Set<string> }): MapResult {
+  T = target; g = target.g;
+  const P = paths(), TH = theme, s = T.s;
+  const world = (): void => g.setTransform(T.DPR * s, 0, 0, T.DPR * s, T.DPR * T.x, T.DPR * T.y);
+  const screen = (): void => g.setTransform(T.DPR, 0, 0, T.DPR, 0, 0);
+  const px = (v: number): number => v / s;
+  screen();
+  g.fillStyle = TH.bg; g.fillRect(0, 0, T.W, T.H);
+  g.lineJoin = 'round'; g.lineCap = 'round';
+
+  world();
+  for (const x of P.dist) { g.fillStyle = distColor(x.name, dark() ? 0.07 : 0.045); g.fill(x.path); }
+  g.fillStyle = TH.water.fill; g.strokeStyle = TH.water.stroke; g.lineWidth = px(0.6);
+  for (const w of P.waterPolys) { g.fill(w.path); g.stroke(w.path); }
+  g.strokeStyle = TH.water.line; g.lineWidth = px(1.4 * st.line);
+  for (const w of P.waterLines) g.stroke(w.path);
+  g.fillStyle = TH.hill.fill;
+  for (const h of P.hills) g.fill(h.path);
+  g.strokeStyle = TH.base.minor(0.4); g.lineWidth = px(0.5 * st.line); g.stroke(P.base.minor);
+  g.strokeStyle = TH.base.mid; g.lineWidth = px(0.65 * st.line); g.stroke(P.base.mid);
+  g.strokeStyle = TH.base.major; g.lineWidth = px(1 * st.line); g.stroke(P.base.major);
+  g.setLineDash([px(5), px(4)]); g.strokeStyle = TH.district.stroke; g.lineWidth = px(0.7 * st.line);
+  for (const x of P.dist) g.stroke(x.path);
+  g.setLineDash([]);
+  g.globalAlpha = dark() ? 0.35 : 0.3;
+  for (const m of P.metro) { g.strokeStyle = m.colour; g.lineWidth = px(1.1 * st.line); g.stroke(m.path); }
+  g.globalAlpha = 1;
+  g.strokeStyle = TH.runway.body; g.lineWidth = px(2.4 * st.line); for (const r of P.runway) g.stroke(r);
+  g.strokeStyle = TH.wall.body; g.lineWidth = px(3.2 * st.line); g.stroke(P.wall);
+  g.strokeStyle = TH.wall.core; g.lineWidth = px(0.7 * st.line); g.stroke(P.wall);
+
+  // thematic roads; on paper a background-coloured casing lifts them off the grey base map
+  if (!dark()) { g.strokeStyle = TH.bg; g.lineWidth = px(3.8 * st.line); for (const r of P.roads) g.stroke(r.path); }
+  for (const r of P.roads) {
+    const c = CAT[r.cat];
+    g.setLineDash(c.dash ? [px(3.6), px(2.2)] : []);
+    g.strokeStyle = lineColour(c); g.lineWidth = px((r.cat === 'memo' ? 3.4 : 2.6) * st.line); g.stroke(r.path);
+  }
+  g.setLineDash([]);
+
+  // ---- labels, most constrained first, sharing one occupancy map
+  screen();
+  if (opts.outline) drawOutline(opts.outline, st, occ);
+  const gates = drawGateMarkers(st, occ);
+  const marks = drawLandmarks(opts.landmarks, st, occ);
+  placePointLabels([...gates, ...marks], st, occ);
+  for (const m of opts.manual) placeManual(m, st, occ);
+  placeRiverLabels(st, occ);
+  return placeRoadLabels(st, occ, opts.outline, opts.namedInInset);
+}
+
+function halo(text: string, x: number, y: number, fill: string, width: number): void {
+  g.lineWidth = width; g.strokeStyle = theme.halo; g.strokeText(text, x, y);
+  g.fillStyle = fill; g.fillText(text, x, y);
+}
+
+/** Water names: Chinese maps use a left-leaning Song face (左斜宋体), not a Western italic. */
+function slanted(text: string, x: number, y: number, fill: string, width: number): void {
+  g.save(); g.translate(x, y); g.transform(1, 0, 0.28, 1, 0, 0);
+  halo(text, 0, 0, fill, width); g.restore();
+}
+const WATER_INK = (): string => (dark() ? '#7cc0ea' : '#2b6a99');
+
+function drawOutline(b: [number, number, number, number], st: PrintStyle, occ: Occupancy): void {
+  const [x0, y0] = sc(ll2w(b[0], b[3])), [x1, y1] = sc(ll2w(b[2], b[1]));
+  g.setLineDash([4, 3]); g.lineWidth = 0.9; g.strokeStyle = dark() ? 'rgba(230,240,245,.7)' : 'rgba(30,45,50,.75)';
+  g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([]);
+  const t = '老城南（见放大图）', size = st.landmarkPt * PT;
+  g.font = `700 ${size}px ${st.sans}`; g.textAlign = 'left'; g.textBaseline = 'bottom';
+  const w = g.measureText(t).width;
+  halo(t, x0 + 1, y0 - 2, dark() ? '#e6f0f3' : '#1e2d32', size * 0.3);
+  occ.claim(labelDiscs(x0 + 1 + w / 2, y0 - 2 - size / 2, w, size, 0));
+}
+
+interface PointLabel { x: number; y: number; r: number; text: string; sub?: string; colour: string; subColour: string; weight: number; pt: number }
+
+function drawGateMarkers(st: PrintStyle, occ: Occupancy): PointLabel[] {
+  const TH = theme, out: PointLabel[] = [], r = 2.5 * st.line;
+  for (const gt of state.gates?.gates ?? []) {
+    if (!gt.pos) continue;
+    const [x, y] = sc(ll2w(gt.pos[1], gt.pos[0]));
+    if (!inFrame([x, y])) continue;
+    const c = TH.gate[gt.status];
+    shape(gt.era, x, y, r);
+    g.fillStyle = c.fill ?? TH.markerFill; g.fill();
+    g.lineWidth = 1.1 * st.line; g.strokeStyle = c.stroke;
+    g.setLineDash(gt.status === 'gone' ? [1.6, 1.4] : []); g.stroke(); g.setLineDash([]);
+    occ.add(x, y, r + 1);
+    out.push({ x, y, r, text: gt.now, sub: gt.ming && gt.ming !== gt.now ? '明·' + gt.ming : undefined, colour: c.label, subColour: TH.gateSubLabel, weight: 700, pt: st.gatePt });
+  }
+  return out;
+}
+
+function drawLandmarks(list: Landmark[], st: PrintStyle, occ: Occupancy): PointLabel[] {
+  const out: PointLabel[] = [], r = 1.7 * st.line, ink = dark() ? '#f2f6f7' : '#111a1e';
+  for (const m of list) {
+    const [x, y] = sc(ll2w(m.lon, m.lat));
+    if (!inFrame([x, y])) continue;
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = ink; g.fill();
+    g.lineWidth = 0.8; g.strokeStyle = theme.halo; g.stroke();
+    occ.add(x, y, r + 1);
+    out.push({ x, y, r, text: m.name, colour: ink, subColour: ink, weight: 600, pt: st.landmarkPt });
+  }
+  return out;
+}
+
+function shape(era: GateEra, x: number, y: number, r: number): void {
+  g.beginPath();
+  if (era === 'ming') { g.moveTo(x, y - r * 1.25); g.lineTo(x + r * 1.25, y); g.lineTo(x, y + r * 1.25); g.lineTo(x - r * 1.25, y); g.closePath(); }
+  else if (era === 'late') g.rect(x - r, y - r, r * 2, r * 2);
+  else g.arc(x, y, r, 0, 7);
+}
+
+/** Point names beside their marker: right, left, above or below, whichever is free. */
+function placePointLabels(items: PointLabel[], st: PrintStyle, occ: Occupancy): void {
+  for (const it of items) {
+    const big = it.pt * PT, small = Math.max(big * 0.78, 5.6 * PT);
+    g.font = `${it.weight} ${big}px ${st.sans}`; const w1 = g.measureText(it.text).width;
+    g.font = `400 ${small}px ${st.sans}`; const w2 = it.sub ? g.measureText(it.sub).width : 0;
+    const w = Math.max(w1, w2), h = it.sub ? big + small + 1 : big, gap = it.r + 2;
+    const spots: Pt[] = [[it.x + gap + w / 2, it.y], [it.x - gap - w / 2, it.y], [it.x, it.y - gap - h / 2], [it.x, it.y + gap + h / 2]];
+    for (const [cx, cy] of spots) {
+      const ty = cy - (it.sub ? small / 2 : 0);
+      const discs = [...labelDiscs(cx, ty, w1, big, 0), ...(it.sub ? labelDiscs(cx, cy + big / 2, w2, small, 0) : [])];
+      if (!occ.fits(discs) || !inFrame([cx - w / 2, ty], -3) || !inFrame([cx + w / 2, ty + h / 2], -3)) continue;
+      occ.claim(discs);
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `${it.weight} ${big}px ${st.sans}`; halo(it.text, cx, ty, it.colour, big * 0.32);
+      if (it.sub) { g.font = `400 ${small}px ${st.sans}`; halo(it.sub, cx, cy + big / 2, it.subColour, small * 0.3); }
+      break;
+    }
+  }
+}
+
+/** Upright characters along a straight direction, drawn whether or not they collide (hand-placed text). */
+function placeManual(m: ManualLabel, st: PrintStyle, occ: Occupancy): void {
+  const [x, y] = sc(ll2w(m.lon, m.lat));
+  if (!inFrame([x, y], 40)) return;
+  const pt = { water: st.waterPt, district: st.districtPt, group: st.groupPt, note: st.landmarkPt, hill: st.landmarkPt }[m.kind], size = pt * PT * (m.scale ?? 1);
+  const chars = [...m.text], gap = m.gap ?? (m.kind === 'district' ? 0.9 : m.kind === 'water' ? 0.6 : 0.05), a = ((m.angle ?? 0) * Math.PI) / 180;
+  const step = size * (1 + gap), n = chars.length, ux = Math.cos(a), uy = Math.sin(a);
+  const colour = m.kind === 'water' ? WATER_INK() : m.kind === 'district' ? (dark() ? 'rgba(170,205,215,.55)' : 'rgba(45,80,92,.36)')
+    : m.kind === 'group' ? (dark() ? 'rgba(235,215,170,.85)' : 'rgba(110,80,30,.9)') : m.kind === 'hill' ? (dark() ? '#8fd3a0' : '#2f6b3c') : (dark() ? '#cfdde2' : '#2e3e44');
+  const font = m.kind === 'water' ? `600 ${size}px ${st.serif}` : m.kind === 'group' || m.kind === 'hill' ? `600 ${size}px ${st.serif}` : `${m.kind === 'district' ? 700 : 500} ${size}px ${st.sans}`;
+  g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (m.kind === 'group') {   // a captioned note: give it a small plate so it does not float
+    const len = (n - 1) * step + size, pad = size * 0.55;
+    g.fillStyle = dark() ? 'rgba(18,26,34,.92)' : 'rgba(255,255,255,.94)'; g.strokeStyle = dark() ? 'rgba(232,194,122,.7)' : 'rgba(138,90,18,.6)'; g.lineWidth = 0.6;
+    g.beginPath(); g.rect(x - len / 2 - pad, y - size / 2 - pad * 0.8, len + 2 * pad, size + pad * 1.6); g.fill(); g.stroke();
+    occ.claim(labelDiscs(x, y, len + 2 * pad, size + pad * 1.6, 0));
+  }
+  for (let i = 0; i < n; i++) {
+    const t = i * step - ((n - 1) * step) / 2, cx = x + ux * t, cy = y + uy * t;
+    if (m.kind === 'district') { g.fillStyle = colour; g.fillText(chars[i], cx, cy); }
+    else if (m.kind === 'water') slanted(chars[i], cx, cy, colour, size * 0.3);
+    else if (m.kind === 'group') { g.fillStyle = colour; g.fillText(chars[i], cx, cy); }
+    else halo(chars[i], cx, cy, colour, size * 0.3);
+    occ.add(cx, cy, size * 0.62);
+  }
+}
+
+/** River names along the river lines, in the water style. */
+function placeRiverLabels(st: PrintStyle, occ: Occupancy): void {
+  const size = st.waterPt * PT * 0.92, colour = WATER_INK();
+  const want = new Set(['秦淮河', '外秦淮河', '内秦淮河', '金川河', '清溪河', '珍珠河']);
+  const done = new Set<string>();
+  const lines = [...(data().water?.lines ?? [])].filter(l => want.has(l.n)).sort((a, b) => b.pts.length - a.pts.length);
+  g.font = `600 ${size}px ${st.serif}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const l of lines) {
+    if (done.has(l.n)) continue;
+    for (const run of charRuns([l.pts], (x, y) => sc([x, y]), [...l.n].length, size, 0.8)) {
+      if (!run.every(p => inFrame(p, -4))) continue;
+      const discs = run.map(([x, y]) => [x, y, size * 0.6] as [number, number, number]);
+      if (!occ.fits(discs)) continue;
+      occ.claim(discs);
+      run.forEach(([x, y], i) => slanted([...l.n][i], x, y, colour, size * 0.3));
+      done.add(l.n); break;
+    }
+  }
+}
+
+const sizeOf = (r: Road, st: PrintStyle): number => (r.len >= 1500 ? st.arterialPt : CAT[r.cat].dash ? st.lanePt : st.roadPt) * PT;
+
+/** Street names: upright characters along the road (Chinese map convention) over a background-coloured mask so the
+ *  line does not show between characters; arterials first and in a larger size, then lanes, most constrained first. */
+/** Fallback for roads too short to carry their name: the name beside the road's middle, following its direction —
+ *  a whole line tilted with the road when it is under 45°, a column of upright characters when it is steeper. */
+function placeBeside(r: Road, chars: string[], size: number, colour: string, occ: Occupancy): boolean {
+  const f = r.longest, pairs = f.length / 2;
+  for (const t of [0.5, 0.3, 0.7, 0.15, 0.85]) if (besideAt(f, Math.min(pairs - 1, Math.round(t * (pairs - 1))) * 2, chars, size, colour, occ)) return true;
+  return false;
+}
+
+function besideAt(f: number[], m: number, chars: string[], size: number, colour: string, occ: Occupancy): boolean {
+  const [mx, my] = sc([f[m], f[m + 1]]);
+  const i0 = Math.max(0, m - 2), i1 = Math.min(f.length - 2, m + 2);
+  const [ax, ay] = sc([f[i0], f[i0 + 1]]), [bx, by] = sc([f[i1], f[i1 + 1]]);
+  let a = Math.atan2(by - ay, bx - ax);
+  if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
+  const steep = Math.abs(a) > Math.PI / 4, n = chars.length, step = size * 1.08;
+  const w = g.measureText(chars.join('')).width;
+  const nx = steep ? 1 : -Math.sin(a), ny = steep ? 0 : Math.cos(a);   // offset direction: across the road
+  for (const k of [0, 1, -1, 1.7, -1.7]) {
+    const cx = mx + nx * size * 0.95 * k, cy = my + ny * size * 0.95 * k;
+    if (steep) {
+      const pts: Pt[] = chars.map((_, i) => [cx, cy + (i - (n - 1) / 2) * step]);
+      const discs = pts.map(([x, y]) => [x, y, size * 0.6] as [number, number, number]);
+      if (!pts.every(p => inFrame(p, -size * 1.7)) || !occ.fits(discs)) continue;
+      occ.claim(discs);
+      pts.forEach(([x, y], i) => halo(chars[i], x, y, colour, size * 0.36));
+    } else {
+      const discs = labelDiscs(cx, cy, w, size, a);
+      const ex = Math.cos(a) * w / 2, ey = Math.sin(a) * w / 2;
+      if (!inFrame([cx - ex, cy - ey], -size * 1.7) || !inFrame([cx + ex, cy + ey], -size * 1.7) || !occ.fits(discs)) continue;
+      occ.claim(discs);
+      g.save(); g.translate(cx, cy); g.rotate(a); halo(chars.join(''), 0, 0, colour, size * 0.36); g.restore();
+    }
+    return true;
+  }
+  return false;
+}
+
+function placeRoadLabels(st: PrintStyle, occ: Occupancy, box?: [number, number, number, number], inset?: Set<string>): MapResult {
+  const roads = paths().roads.filter(r => { const [x0, y0, x1, y1] = r.bb; return x1 * T.s + T.x > 0 && x0 * T.s + T.x < T.W && y1 * T.s + T.y > 0 && y0 * T.s + T.y < T.H; });
+  const gateNames = new Set((state.gates?.gates ?? []).map(x => x.now));
+  // small streets lying wholly inside the inset's frame are named there; repeating them here only crowds the main map
+  const [bx0, by0] = box ? ll2w(box[0], box[3]) : [0, 0], [bx1, by1] = box ? ll2w(box[2], box[1]) : [0, 0];
+  const inBox = (r: Road): boolean => !!box && r.bb[0] >= bx0 && r.bb[2] <= bx1 && r.bb[1] >= by0 && r.bb[3] <= by1;
+  const named = new Set<string>();
+  for (const r of roads) if (inset?.has(r.n) && r.len < 1500 && inBox(r)) named.add(r.n);
+  const jobs = roads.filter(r => !gateNames.has(r.n) && !named.has(r.n))   // a road named exactly like its gate (新民门) is named by the gate label
+    .map(r => { const size = sizeOf(r, st); return { r, size, chars: [...r.n], runs: charRuns(r.flats, (x, y) => sc([x, y]), [...r.n].length, size, 0.6) }; })
+    .sort((a, b) => {
+      const ma = a.r.len >= 1500, mb = b.r.len >= 1500;
+      if (ma !== mb) return ma ? -1 : 1;
+      return ma ? b.r.len - a.r.len : a.runs.length - b.runs.length || a.r.len - b.r.len;
+    });
+  const placed = new Set<string>(), unplaced: Road[] = [];
+  for (const { r, size, chars, runs } of jobs) {
+    const c = CAT[r.cat], colour = textColour(c);
+    g.font = `${r.len >= 1500 ? 700 : 600} ${size}px ${st.sans}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let done = false;
+    for (const run of runs) {
+      if (!run.every(p => inFrame(p, -size * 1.7))) continue;
+      const discs = run.map(([x, y]) => [x, y, size * 0.6] as [number, number, number]);
+      if (!occ.fits(discs)) continue;
+      occ.claim(discs);
+      // mask: a background stroke along the run hides the road line between characters
+      g.beginPath(); run.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.lineWidth = size * 1.18; g.strokeStyle = theme.halo; g.lineCap = 'round'; g.stroke();
+      run.forEach(([x, y], i) => { g.fillStyle = colour; g.fillText(chars[i], x, y); });
+      done = true; break;
+    }
+    if (!done) done = placeBeside(r, chars, size, colour, occ);
+    if (done) placed.add(r.n); else unplaced.push(r);
+  }
+  for (const n of named) placed.add(n);
+  return { placed, unplaced };
+}
+
+export interface Callout { k: number; name: string; colour: string; cat: string }
+
+/** Numbered circles for roads named nowhere else, offset from the road with a short leader line into free space. */
+export function drawCallouts(target: Target, roads: Road[], st: PrintStyle, occ: Occupancy): Callout[] {
+  T = target; g = target.g;
+  g.setTransform(T.DPR, 0, 0, T.DPR, 0, 0);
+  const size = st.lanePt * PT, rad = size * 0.62, out: Callout[] = [];
+  const sorted = [...roads].sort((a, b) => (a.bb[0] + a.bb[2]) - (b.bb[0] + b.bb[2]));   // west → east
+  for (const r of sorted) {
+    const k = out.length + 1, c = CAT[r.cat], colour = textColour(c);
+    const pts: Pt[] = []; for (const f of r.flats) for (let i = 0; i < f.length; i += 2) pts.push(sc([f[i], f[i + 1]]));
+    const cum = cumulative(pts), anchors = [0.5, 0.3, 0.7, 0.15, 0.85].map(t => pointAt(pts, cum, t * cum[cum.length - 1]));
+    let spot: Pt | null = null, anchor: Pt = anchors[0];
+    search: for (const a of anchors) for (const d of [rad * 2.2, rad * 3.4, rad * 4.8]) for (let j = 0; j < 8; j++) {
+      const ang = (j * Math.PI) / 4 - Math.PI / 2, p: Pt = [a[0] + Math.cos(ang) * d, a[1] + Math.sin(ang) * d];
+      if (inFrame(p, -rad) && occ.fits([[p[0], p[1], rad + 0.6]])) { spot = p; anchor = a; break search; }
+    }
+    const p = spot ?? anchor;
+    occ.add(p[0], p[1], rad + 0.6);
+    if (spot) { g.beginPath(); g.moveTo(anchor[0], anchor[1]); g.lineTo(p[0], p[1]); g.lineWidth = 0.6; g.strokeStyle = colour; g.stroke(); }
+    g.beginPath(); g.arc(p[0], p[1], rad, 0, 7); g.fillStyle = theme.markerFill; g.fill();
+    g.lineWidth = size * 0.13; g.strokeStyle = colour; g.stroke();
+    g.font = `700 ${size * 0.78}px ${st.sans}`; g.fillStyle = colour; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(k), p[0], p[1] + size * 0.03);
+    out.push({ k, name: r.n, colour, cat: r.cat });
+  }
+  return out;
+}

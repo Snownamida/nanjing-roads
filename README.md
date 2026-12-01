@@ -61,7 +61,7 @@ tools/build_all.sh raw      # 依次运行 build.py、build_rings.py、build_his
 npm run pdf        # 生成 prints/ 下四份 PDF：A4、A3 各一份浅色版和深色版
 ```
 
-打印版页面是 `print.html?paper=a4|a3&theme=light|dark`，地图按 300 dpi 绘制，旁边是完整图例、比例尺、指北针和数据来源。脚本用本机的 Chrome 导出（路径不同时设 `CHROME_PATH`）。浅色版适合大量打印，深色版很费墨，建议找打印店用好一点的纸。
+打印版页面是 `print.html?paper=a4|a3&theme=light|dark`。A3、A4 两种纸张各自手工排版（`src/print/main.ts` 里的 `SHEETS`）：地图铺满图框，路名按中文地图习惯沿路书写，老城南另有放大图，放不下名字的路标数字并列表；地图按 300 dpi 绘制。脚本用本机的 Chrome 导出（路径不同时设 `CHROME_PATH`）。浅色版适合大量打印，深色版很费墨，建议找打印店用好一点的纸。
 
 ### 分享链接
 
