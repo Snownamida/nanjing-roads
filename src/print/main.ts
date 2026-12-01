@@ -81,9 +81,9 @@ const SHEETS: Record<'a3' | 'a4', Sheet> = {
       manual: [YANGTZE(118.684, 32.004), ...COMMON.map(m => ({ 玄武区: { ...m, lon: 118.7995, lat: 32.0838 }, 玄武湖: { ...m, lat: 32.0715 }, 秦淮区: { ...m, lon: 118.790, lat: 31.996 }, 雨花台区: { ...m, lon: 118.745, lat: 31.990 } } as Record<string, ManualLabel>)[m.text] ?? m)] },
     details: [
       { ...OLD_SOUTH, box: { right: 3, top: 3, width: 77, height: 89 }, scale: 33000, centre: [118.7835, 32.026] },
-      { ...YIHE, box: { left: 139, bottom: 3, width: 48, height: 48 }, scale: 42000, centre: [118.7662, 32.0607] },
+      { ...YIHE, box: { left: 139, bottom: 3, width: 48, height: 48 }, scale: 38000, centre: [118.7640, 32.0615] },
       // one inset here for the two A3 has (③ and ④); A3's ③ is its western half
-      { ...XJK, name: '总统府—太平门', manual: [L('紫金山', 118.8185, 32.0685, 'hill', { gap: 0.3 })], box: { right: 3, bottom: 3, width: 86, height: 78 }, scale: 45000, centre: [118.8015, 32.0560] },
+      { ...XJK, name: '总统府—太平门', manual: [L('紫金山', 118.8185, 32.0685, 'hill', { gap: 0.3 })], box: { right: 3, bottom: 3, width: 86, height: 78 }, scale: 45000, centre: [118.8015, 32.0578] },
     ],
     title: { left: 3, top: 3, width: 54 }, legend: { left: 3, top: 34, width: 50 }, legendCols: [[0, 1, 2, 3], [4, 5, 6]], legendBand: false, crossingList: false, counts: false,
     how: '颜色表示路名来源，名字沿路书写；最密的{n}处另有放大图（①—{last}）。',
@@ -122,6 +122,7 @@ S.how = S.how.replace('{n}', CN[S.details.length]).replace('{last}', '①②③�
 $('how').textContent = S.how;
 place($('titleBox'), S.title); place($('legendBox'), S.legend);
 if (S.legendBand) $('legendBox').classList.add('band');
+if (S.counts === false) $('legendBox').classList.add('narrow');
 
 /** A map panel: a bordered box with its canvas and a caption carrying its name, scale and a scale bar. */
 const CIRCLED = '①②③④⑤⑥';
@@ -162,7 +163,7 @@ function renderPanel(box: HTMLElement, d: PanelDef, insets: InsetRef[], priority
   // the title and legend sit above every map; detail maps sit above the overview
   const above = [$('titleBox'), $('legendBox'), ...(box === overviewEl ? detailEls : [])];
   const overlays = [...box.querySelectorAll<HTMLElement>('.panel-cap'), ...above.filter(o => overlaps(o.getBoundingClientRect(), rect))];
-  for (const o of overlays) occ.addRect(...relRect(o, rect));
+  for (const o of overlays) occ.addRect(...relRect(o, rect, o.classList.contains('panel-cap') ? 3 : 1.5));   // a little more air round an inset's caption
   return { t, occ, res: renderMap(t, S.style, occ, { manual: d.manual, landmarks: LANDMARKS, insets, priority, outlinesFirst: d.outlinesFirst }), overlays };
 }
 
@@ -317,7 +318,7 @@ function buildLegend(): void {
       item(sym({ width: '4mm', height: '2.4mm', background: theme.water.fill, border: `0.25mm solid ${theme.water.line}` }), '水系'),
       item(sym({ width: '4mm', height: '2.4mm', background: theme.hill.fill, border: `0.25mm solid ${theme.hill.stroke}` }), '山体'),
       item(sym({ width: '5mm', borderTop: `0.3mm dashed ${theme.district.stroke}` }), '区界'),
-      item(sym({ width: '5mm', borderTop: `0.45mm solid ${theme.name === 'dark' ? '#64748b' : '#8a969c'}`, opacity: '0.7' }), '地铁')),
+      item(sym({ width: '5mm', borderTop: `0.45mm solid ${theme.name === 'dark' ? '#8a8f94' : '#8a969c'}`, opacity: '0.7' }), '地铁')),
   );
   const head = el('div', { className: 'lg-label', textContent: '图上编号的路' });
   head.id = 'calloutHead'; head.hidden = true;

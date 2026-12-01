@@ -62,3 +62,8 @@ body.light { --mapbg: #fff; --fg: #18252a; --dim: #46575d; --line: #b9c7cc; --ac
 
 .credits { display: flex; justify-content: space-between; align-items: center; gap: 4mm; padding-bottom: 1mm; font-size: var(--credit, var(--tiny)); color: #55666c; }
 .credits b { color: #18252a; font-weight: 600; }
+
+/* a narrow legend (A4): each symbol row is a fixed two-column grid, so no symbol is left hanging at a line start */
+.legend-box.narrow .lg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4mm 1.5mm; }
+.legend-box.narrow .lg-row .lg-label { grid-column: 1 / -1; }
+.legend-box.narrow .lg-row span { white-space: normal; }

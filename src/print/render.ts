@@ -70,7 +70,7 @@ export function renderMap(target: Target, st: PrintStyle, occ: Occupancy, opts: 
   for (const x of P.dist) g.stroke(x.path);
   g.setLineDash([]);
   g.globalAlpha = dark() ? 0.45 : 0.35;
-  g.strokeStyle = dark() ? '#7c8ea3' : '#8a969c'; g.lineWidth = px(0.95 * st.line);
+  g.strokeStyle = dark() ? '#8a8f94' : '#8a969c'; g.lineWidth = px(0.95 * st.line);   // neutral grey: never mistaken for a river
   for (const m of P.metro) g.stroke(m.path);
   g.globalAlpha = 1;
   g.strokeStyle = TH.runway.body; g.lineWidth = px(2.4 * st.line); for (const r of P.runway) g.stroke(r);
@@ -199,6 +199,7 @@ function outlineLabelAs(b: [number, number, number, number], label: string, st: 
   for (const clear of [true, false]) for (const [cx, cy] of spots) {   // first a spot off the roads, then any free one
     const discs = labelDiscs(cx, cy, w, h, 0);
     if (!occ.fits(discs) || !inFrame([cx - w / 2, cy], -2) || !inFrame([cx + w / 2, cy], -2)) continue;
+    if (occ.inRect(cx - w / 2, cy) || occ.inRect(cx + w / 2, cy)) continue;
     if (clear && onOtherRoad(discs.map(([x, y]) => [x, y] as Pt), h * 0.5, '')) continue;
     occ.claim(discs); halo(label, cx, cy, dark() ? '#e6f0f3' : '#1e2d32', size * 0.3); return true;
   }
@@ -294,7 +295,7 @@ function placeManual(m: ManualLabel, st: PrintStyle, occ: Occupancy): void {
   if (m.kind === 'hill' || m.kind === 'district') {   // a hill or district name moves within its hill to the nearest free spot, or is left out — never over a gate or road name
     const at = (dx: number, dy: number): [number, number, number][] => chars.map((_, i) => [x + dx + ux * (i * step - ((n - 1) * step) / 2), y + dy + uy * (i * step - ((n - 1) * step) / 2), size * 0.62]);
     const far = m.kind === 'district' ? [1, 2, 3.2] : [1];
-    const spot = far.flatMap(f => [[0, 0], [0, -1.5], [0, 1.5], [-2.2, 0], [2.2, 0], [-2.2, -1.5], [2.2, 1.5], [-2.2, 1.5], [2.2, -1.5]].map(([a, b]) => [a * size * f, b * size * f])).find(([dx, dy]) => occ.fits(at(dx, dy)));
+    const spot = far.flatMap(f => [[0, 0], [0, -1.5], [0, 1.5], [-2.2, 0], [2.2, 0], [-2.2, -1.5], [2.2, 1.5], [-2.2, 1.5], [2.2, -1.5]].map(([a, b]) => [a * size * f, b * size * f])).find(([dx, dy]) => { const d = at(dx, dy); return occ.fits(d) && d.every(([px_, py]) => inFrame([px_, py], -size * 0.7)); });   // whole name inside the frame
     if (!spot) return;
     x += spot[0]; y += spot[1];
   }
@@ -307,7 +308,7 @@ function placeManual(m: ManualLabel, st: PrintStyle, occ: Occupancy): void {
   for (let i = 0; i < n; i++) {
     const t = i * step - ((n - 1) * step) / 2, cx = x + ux * t, cy = y + uy * t;
     if (m.kind === 'district') { g.fillStyle = colour; g.fillText(chars[i], cx, cy); }
-    else if (m.kind === 'water') slanted(chars[i], cx, cy, colour, Math.min(size * 0.3, 3));
+    else if (m.kind === 'water') slanted(chars[i], cx, cy, colour, Math.min(size * 0.3, 1.8));
     else if (m.kind === 'group') { g.fillStyle = colour; g.fillText(chars[i], cx, cy); }
     else halo(chars[i], cx, cy, colour, size * 0.3);
     // district names are a pale ground under everything else, as on printed city maps: they take no room from road names
